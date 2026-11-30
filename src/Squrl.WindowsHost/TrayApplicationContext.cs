@@ -9,10 +9,14 @@ public sealed class TrayApplicationContext : ApplicationContext
     private readonly ProcessJob _processJob;
     private readonly NativeWindow _window;
     private readonly string _url;
+    
     private readonly CancellationTokenSource _shutdownCts = new();
-
+    private readonly CancellationToken _shutdownToken;
+    private readonly SynchronizationContext _uiContext;
+    
     private bool _isReady;
     private bool _isExiting;
+    private bool _isDisposed;
     
     private static readonly HttpClient HttpClient = new()
     {
@@ -27,11 +31,18 @@ public sealed class TrayApplicationContext : ApplicationContext
         _squrlProcess = squrlProcess;
         _processJob = processJob;
         
+        _url = url;
+        
+        _uiContext = SynchronizationContext.Current
+                     ?? throw new InvalidOperationException(
+                         "No UI synchronization context is available.");
+
+        _shutdownToken = _shutdownCts.Token;
+        
         _squrlProcess.EnableRaisingEvents = true;
         _squrlProcess.Exited += SqurlProcessExited;
         
         _window = new TrayWindow();
-        _url = url;
 
         _notifyIcon = new NotifyIcon
         {
@@ -48,10 +59,11 @@ public sealed class TrayApplicationContext : ApplicationContext
 
     private void OnNotifyIconRightClick(object? sender, MouseEventArgs e)
     {
-        if (e.Button != MouseButtons.Right)
+        if (e.Button != MouseButtons.Right || _isExiting)
         {
             return;
         }
+        
         ShowMenu();
     }
     
@@ -77,14 +89,7 @@ public sealed class TrayApplicationContext : ApplicationContext
         {
             if (_squrlProcess.HasExited)
             {
-                _notifyIcon.Text = "Squrl - Stopped";
-
-                MessageBox.Show(
-                    "Squrl.exe stopped before the server became ready.",
-                    "Squrl",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Error);
-
+                HandleServerStopped();
                 return;
             }
 
@@ -98,8 +103,13 @@ public sealed class TrayApplicationContext : ApplicationContext
 
                 if (response.IsSuccessStatusCode)
                 {
+                    if (_shutdownToken.IsCancellationRequested ||
+                        _isExiting)
+                    {
+                        return;
+                    }
+                    
                     _isReady = true;
-
                     _notifyIcon.Text = "Squrl - Running";
 
                     OpenSqurl();
@@ -123,6 +133,11 @@ public sealed class TrayApplicationContext : ApplicationContext
 
                 // Request timed out. Keep trying.
             }
+            catch (ObjectDisposedException)
+            {
+                // Application is shutting down.
+                return;
+            }
 
             try
             {
@@ -139,6 +154,11 @@ public sealed class TrayApplicationContext : ApplicationContext
 
     private void OpenSqurl()
     {
+        if (_isExiting)
+        {
+            return;
+        }
+        
         if (!_isReady)
         {
             MessageBox.Show(
@@ -150,11 +170,22 @@ public sealed class TrayApplicationContext : ApplicationContext
             return;
         }
 
-        Process.Start(new ProcessStartInfo
+        try
         {
-            FileName = _url,
-            UseShellExecute = true
-        });
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = _url,
+                UseShellExecute = true
+            });
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(
+                ex.Message,
+                "Unable to Open Squrl",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Error);
+        }
     }
 
     private async Task ExitAsync()
@@ -182,28 +213,27 @@ public sealed class TrayApplicationContext : ApplicationContext
                 }
             }
         }
-        catch (Exception ex)
+        catch (InvalidOperationException)
+        {
+            // Process may have already exited.
+        }
+        catch (Exception e)
         {
             MessageBox.Show(
-                ex.ToString(),
+                e.ToString(),
                 "Squrl Shutdown Error",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Error);
         }
         finally
         {
-            _squrlProcess.Dispose();
-            _notifyIcon.Dispose();
-            _window.DestroyHandle();
-            _shutdownCts.Dispose();
-
-            Application.ExitThread();
+            ExitThread();
         }
     }
 
     private static async Task<bool> WaitForExitAsync(Process process, TimeSpan timeout)
     {
-        using CancellationTokenSource cts = new CancellationTokenSource(timeout);
+        using CancellationTokenSource cts = new(timeout);
 
         try
         {
@@ -216,31 +246,55 @@ public sealed class TrayApplicationContext : ApplicationContext
         }
     }
     
-    private void SqurlProcessExited(
-        object? sender,
-        EventArgs e)
+    private void SqurlProcessExited(object? sender, EventArgs e)
     {
+        // Process Exited events may arrive on a worker thread.
+        _uiContext.Post(_ =>
+        {
+            if (_isExiting || _isDisposed)
+            {
+                return;
+            }
+
+            HandleServerStopped();
+        }, null);
+    }
+    
+    private void HandleServerStopped()
+    {
+        if (_isExiting)
+        {
+            return;
+        }
+
+        _isExiting = true;
+
+        _ = _shutdownCts.CancelAsync();
+
+        _notifyIcon.Visible = false;
+
         ExitThread();
     }
     
     protected override void ExitThreadCore()
     {
-        _squrlProcess.Exited -= SqurlProcessExited;
-
-        // Ensure the server is stopped when the tray exits normally.
-        if (!_squrlProcess.HasExited)
+        if (_isDisposed)
         {
-            try
-            {
-                _squrlProcess.Kill(entireProcessTree: true);
-            }
-            catch
-            {
-                // Process may have already exited.
-            }
+            base.ExitThreadCore();
+            return;
         }
 
+        _isDisposed = true;
+        _isExiting = true;
+
+        _squrlProcess.Exited -= SqurlProcessExited;
+        
         _processJob.Dispose();
+
+        _squrlProcess.Dispose();
+        _notifyIcon.Dispose();
+        _window.DestroyHandle();
+        _shutdownCts.Dispose();
 
         base.ExitThreadCore();
     }

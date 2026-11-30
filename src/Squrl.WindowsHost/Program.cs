@@ -21,8 +21,6 @@ if (!createdNew)
     return;
 }
 
-ProcessJob? processJob = null;
-
 try
 {
     string environment =
@@ -169,8 +167,8 @@ try
             WindowStyle = ProcessWindowStyle.Hidden
         });
     }
-
-    processJob = new ProcessJob();
+    
+    ProcessJob processJob = new();
 
     if (process is null)
     {
@@ -197,6 +195,5 @@ catch (Exception e)
 }
 finally
 {
-    processJob?.Dispose();
     mutex.ReleaseMutex();
 }
