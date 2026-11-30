@@ -6,6 +6,7 @@ public sealed class TrayApplicationContext : ApplicationContext
 {
     private readonly NotifyIcon _notifyIcon;
     private readonly Process _squrlProcess;
+    private readonly ProcessJob _processJob;
     private readonly NativeWindow _window;
     private readonly string _url;
     private readonly CancellationTokenSource _shutdownCts = new();
@@ -20,9 +21,15 @@ public sealed class TrayApplicationContext : ApplicationContext
 
     public TrayApplicationContext(
         Process squrlProcess,
+        ProcessJob processJob,
         string url)
     {
         _squrlProcess = squrlProcess;
+        _processJob = processJob;
+        
+        _squrlProcess.EnableRaisingEvents = true;
+        _squrlProcess.Exited += SqurlProcessExited;
+        
         _window = new TrayWindow();
         _url = url;
 
@@ -207,6 +214,35 @@ public sealed class TrayApplicationContext : ApplicationContext
         {
             return false;
         }
+    }
+    
+    private void SqurlProcessExited(
+        object? sender,
+        EventArgs e)
+    {
+        ExitThread();
+    }
+    
+    protected override void ExitThreadCore()
+    {
+        _squrlProcess.Exited -= SqurlProcessExited;
+
+        // Ensure the server is stopped when the tray exits normally.
+        if (!_squrlProcess.HasExited)
+        {
+            try
+            {
+                _squrlProcess.Kill(entireProcessTree: true);
+            }
+            catch
+            {
+                // Process may have already exited.
+            }
+        }
+
+        _processJob.Dispose();
+
+        base.ExitThreadCore();
     }
     
     private sealed class TrayWindow : NativeWindow

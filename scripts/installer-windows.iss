@@ -31,6 +31,8 @@ OutputDir={#OutputDir}
 OutputBaseFilename={#OutputFileName}-{#MyAppVersion}-win-x64
 SolidCompression=yes
 WizardStyle=modern dynamic
+CloseApplications=yes
+RestartApplications=no
 
 [Dirs]
 Name: "{commonappdata}\{#MyAppName}"
@@ -55,6 +57,31 @@ Source: "{#SourceDir}\*"; \
 [Icons]
 Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
+
+[Code]
+function KillProcess(const ImageName: String): Boolean;
+var
+  ResultCode: Integer;
+begin
+  Result := Exec(
+    ExpandConstant('{sys}\taskkill.exe'),
+    '/F /T /IM "' + ImageName + '"',
+    '',
+    SW_HIDE,
+    ewWaitUntilTerminated,
+    ResultCode
+  );
+
+  Result := Result and (ResultCode = 0);
+end;
+
+function InitializeSetup(): Boolean;
+begin
+  Result := True;
+
+  KillProcess('squrl.exe');
+  KillProcess('squrl-server.exe');
+end;
 
 [Registry]
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; \

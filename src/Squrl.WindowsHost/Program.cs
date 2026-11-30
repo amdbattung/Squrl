@@ -21,6 +21,8 @@ if (!createdNew)
     return;
 }
 
+ProcessJob? processJob = null;
+
 try
 {
     string environment =
@@ -162,32 +164,39 @@ try
         {
             FileName = squrlAppExe,
             WorkingDirectory = Path.GetDirectoryName(squrlAppExe),
-
             UseShellExecute = false,
             CreateNoWindow = true,
             WindowStyle = ProcessWindowStyle.Hidden
         });
     }
 
+    processJob = new ProcessJob();
+
     if (process is null)
     {
-        throw new InvalidOperationException("Unable to start Squrl Server.");
+        throw new InvalidOperationException(
+            "Unable to start Squrl Server.");
     }
+
+    // Assign the server process to the Job Object.
+    processJob.Assign(process);
 
     // Start tray application
     Application.Run(new TrayApplicationContext(
         process,
+        processJob,
         url));
 }
-catch (Exception ex)
+catch (Exception e)
 {
     MessageBox.Show(
-        ex.ToString(),
+        e.ToString(),
         "Squrl Startup Error",
         MessageBoxButtons.OK,
         MessageBoxIcon.Error);
 }
 finally
 {
+    processJob?.Dispose();
     mutex.ReleaseMutex();
 }
