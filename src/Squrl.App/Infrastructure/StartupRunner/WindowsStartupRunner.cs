@@ -13,12 +13,16 @@ public class WindowsStartupRunner : IStartupRunner
 
     public WindowsStartupRunner(IConfiguration configuration)
     {
-        _executablePath = configuration["Startup:ExecutablePath"];
-        
-        if (string.IsNullOrWhiteSpace(_executablePath))
+        string? configuredPath = configuration["Startup:ExecutablePath"];
+
+        if (string.IsNullOrWhiteSpace(configuredPath))
         {
-            throw new InvalidOperationException("Missing startup executable path.");
+            configuredPath = @"..\squrl.exe";
         }
+
+        _executablePath = Path.GetFullPath(
+            configuredPath,
+            AppContext.BaseDirectory);
 
         if (!File.Exists(_executablePath))
         {
