@@ -130,19 +130,6 @@ try
     }
 
     // Add services to the container.
-    builder.Services.AddSingleton<IStartupRunner>(_ =>
-    {
-        if (builder.Environment.IsProduction())
-        {
-            if (OperatingSystem.IsWindows())
-            {
-                return new WindowsStartupRunner(builder.Configuration);
-            }
-        }
-
-        return new NullStartupRunner();
-    });
-    
     builder.Services.AddSerilog((services, lc) => lc
         .ReadFrom.Configuration(builder.Configuration)
         .ReadFrom.Services(services));
@@ -158,6 +145,19 @@ try
         return new BackgroundTaskQueue(queueCapacity);
     });
     
+    builder.Services.AddSingleton<IStartupRunner>(_ =>
+    {
+        if (builder.Environment.IsProduction())
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                return new WindowsStartupRunner(builder.Configuration);
+            }
+        }
+
+        return new NullStartupRunner();
+    });
+    
     builder.Services.AddSingleton<IPlatformDialog>(_ =>
     {
         if (OperatingSystem.IsWindows())
@@ -167,6 +167,13 @@ try
 
         return new NullPlatformDialog();
     });
+    
+    builder.Services.AddDataContext(builder.Configuration);
+    
+    builder.Services.AddScoped<ITransactionManager, EfTransactionManager>();
+
+    builder.Services.AddSingleton<IClock>(SystemClock.Instance);
+    builder.Services.AddSingleton<DataSaveChangesInterceptor>();
 
     builder.Services.AddRazorComponents()
         .AddInteractiveServerComponents()
@@ -174,13 +181,6 @@ try
         {
             options.MaximumReceiveMessageSize = 1 * 1024L * 1024L; // 1 MB
         });
-
-    builder.Services.AddDataContext(builder.Configuration);
-    
-    builder.Services.AddScoped<ITransactionManager, EfTransactionManager>();
-
-    builder.Services.AddSingleton<IClock>(SystemClock.Instance);
-    builder.Services.AddSingleton<DataSaveChangesInterceptor>();
 
     builder.Services
         .AddNodaTimePersistentState<GetSalesOrderDto>()
@@ -304,15 +304,15 @@ try
 
     app.Run();
 }
-catch (Exception ex)
+catch (Exception e)
 {
-    Log.Fatal(ex, "Application terminated unexpectedly");
+    Log.Fatal(e, "Application terminated unexpectedly");
     
     if (OperatingSystem.IsWindows())
     {
         new WindowsDialog().ShowError(
             "Squrl Startup Error",
-            ex.Message);
+            e.Message);
     }
 }
 finally

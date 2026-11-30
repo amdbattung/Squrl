@@ -39,8 +39,10 @@
         </button>
         <button class="btn btn-danger"
                 disabled="@(_isDeleting || _isExportingToCsv || _isExportingToExcel)"
-                @onclick="@(() => HandleDeleteSupplierButtonClick(context.Id ?? Guid.Empty))">
-            @(_isDeleting ? "Deleting..." : "Delete")
+                @onclick="@(() => HandleDeleteSupplierButtonClick(
+                              context.Id ?? Guid.Empty,
+                              context.Name ?? string.Empty))">
+            Delete
         </button>
     </TemplateColumn>
 </QuickGrid>
@@ -67,6 +69,20 @@
     </div>
 }
 
+<Modal
+    IsVisible="@_showDeleteConfirmationModal"
+    Title="Delete Supplier"
+    Message="@($"Are you sure you want to delete '{_supplierToDeleteName}'? This action cannot be undone.")"
+    Action="ModalAction.ConfirmCancel"
+    ConfirmText="Delete"
+    CancelText="Cancel"
+    ConfirmButtonClass="btn-danger"
+    IsBusy="@_isDeleting"
+    BusyText="Deleting..."
+    OnConfirm="DeleteSupplier"
+    OnCancel="CancelDeleteSupplier"
+    OnClose="CancelDeleteSupplier" />
+
 @code {
     private QuickGrid<GetSupplierDto>? _grid;
     
@@ -79,6 +95,10 @@
     private string _search = string.Empty;
     
     private readonly Debouncer _debouncer = new();
+    
+    private bool _showDeleteConfirmationModal;
+    private Guid _supplierToDeleteId;
+    private string _supplierToDeleteName = string.Empty;
     
     private bool _isDeleting;
     private bool _isExportingToCsv;
@@ -181,19 +201,31 @@
         Navigation.NavigateTo($"/suppliers/{supplierId}/edit");
     }
     
-    private async Task HandleDeleteSupplierButtonClick(Guid supplierId)
+    private void HandleDeleteSupplierButtonClick(Guid supplierId, string supplierName)
     {
         if (_isDeleting || _isExportingToCsv || _isExportingToExcel)
         {
             return;
         }
 
+        _supplierToDeleteId = supplierId;
+        _supplierToDeleteName = supplierName;
+        _showDeleteConfirmationModal = true;
+    }
+    
+    private async Task DeleteSupplier()
+    {
+        if (_isDeleting)
+        {
+            return;
+        }
+
         _isDeleting = true;
-        _errorMessages = [];
 
         try
         {
-            Result<GetSupplierDto> result = await SupplierService.DeleteSupplierAsync(supplierId);
+            Result<GetSupplierDto> result =
+                await SupplierService.DeleteSupplierAsync(_supplierToDeleteId);
 
             if (!result.IsSuccess)
             {
@@ -201,19 +233,29 @@
                 return;
             }
 
+            _showDeleteConfirmationModal = false;
+
             if (_grid is not null)
             {
                 await _grid.RefreshDataAsync();
             }
         }
-        catch (Exception)
-        {
-            _errorMessages = ["An unexpected error occurred while deleting supplier."];
-        }
         finally
         {
             _isDeleting = false;
         }
+    }
+    
+    private void CancelDeleteSupplier()
+    {
+        if (_isDeleting)
+        {
+            return;
+        }
+
+        _showDeleteConfirmationModal = false;
+        _supplierToDeleteId = Guid.Empty;
+        _supplierToDeleteName = string.Empty;
     }
 
     private async Task HandleExportSuppliersAsCsvButtonClick()

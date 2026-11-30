@@ -1,0 +1,183 @@
+﻿@if (IsVisible)
+{
+    <div class="modal fade show d-block"
+         tabindex="-1"
+         role="dialog"
+         aria-modal="true"
+         aria-labelledby="modal-title"
+         @onclick="HandleBackdropClick">
+
+        <div class="modal-dialog modal-dialog-centered"
+             role="document"
+             @onclick:stopPropagation="true">
+
+            <div class="modal-content">
+
+                <div class="modal-header">
+                    <h5 id="modal-title" class="modal-title">
+                        @Title
+                    </h5>
+
+                    @if (ShowCloseButton)
+                    {
+                        <button type="button"
+                                class="btn-close"
+                                aria-label="Close"
+                                disabled="@IsBusy"
+                                @onclick="HandleClose">
+                        </button>
+                    }
+                </div>
+
+                <div class="modal-body">
+                    @if (ChildContent is not null)
+                    {
+                        @ChildContent
+                    }
+                    else
+                    {
+                        @Message
+                    }
+                </div>
+
+                @if (Action != ModalAction.None)
+                {
+                    <div class="modal-footer">
+
+                        @if (Action == ModalAction.ConfirmCancel)
+                        {
+                            <button type="button"
+                                    class="btn btn-secondary"
+                                    disabled="@IsBusy"
+                                    @onclick="HandleCancel">
+                                @CancelText
+                            </button>
+
+                            <button type="button"
+                                    class="btn @ConfirmButtonClass"
+                                    disabled="@IsBusy"
+                                    @onclick="HandleConfirm">
+                                @(IsBusy ? BusyText : ConfirmText)
+                            </button>
+                        }
+                        else if (Action == ModalAction.Ok)
+                        {
+                            <button type="button"
+                                    class="btn btn-primary"
+                                    disabled="@IsBusy"
+                                    @onclick="HandleOk">
+                                @OkText
+                            </button>
+                        }
+
+                    </div>
+                }
+
+            </div>
+        </div>
+    </div>
+
+    <div class="modal-backdrop fade show"></div>
+}
+
+@code {
+    [Parameter]
+    public bool IsVisible { get; set; }
+
+    [Parameter]
+    public string Title { get; set; } = string.Empty;
+
+    [Parameter]
+    public string Message { get; set; } = string.Empty;
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    [Parameter]
+    public ModalAction Action { get; set; } = ModalAction.None;
+
+    [Parameter]
+    public bool ShowCloseButton { get; set; } = true;
+
+    [Parameter]
+    public bool IsBusy { get; set; }
+
+    [Parameter]
+    public string ConfirmText { get; set; } = "Confirm";
+
+    [Parameter]
+    public string CancelText { get; set; } = "Cancel";
+
+    [Parameter]
+    public string OkText { get; set; } = "OK";
+
+    [Parameter]
+    public string BusyText { get; set; } = "Processing...";
+
+    [Parameter]
+    public string ConfirmButtonClass { get; set; } = "btn-primary";
+
+    [Parameter]
+    public EventCallback OnConfirm { get; set; }
+
+    [Parameter]
+    public EventCallback OnCancel { get; set; }
+
+    [Parameter]
+    public EventCallback OnOk { get; set; }
+
+    [Parameter]
+    public EventCallback OnClose { get; set; }
+
+    private async Task HandleConfirm()
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        await OnConfirm.InvokeAsync();
+    }
+
+    private async Task HandleCancel()
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        await OnCancel.InvokeAsync();
+        await OnClose.InvokeAsync();
+    }
+
+    private async Task HandleOk()
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        await OnOk.InvokeAsync();
+        await OnClose.InvokeAsync();
+    }
+
+    private async Task HandleClose()
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        await OnClose.InvokeAsync();
+    }
+    
+    private async Task HandleBackdropClick()
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        await OnClose.InvokeAsync();
+    }
+}
