@@ -79,8 +79,8 @@ function InitializeSetup(): Boolean;
 begin
   Result := True;
 
-  KillProcess('squrl.exe');
   KillProcess('squrl-server.exe');
+  KillProcess('squrl.exe');
 end;
 
 [Registry]
