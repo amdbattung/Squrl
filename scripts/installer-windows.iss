@@ -31,6 +31,8 @@ OutputDir={#OutputDir}
 OutputBaseFilename={#OutputFileName}-{#MyAppVersion}-win-x64
 SolidCompression=yes
 WizardStyle=modern dynamic
+CloseApplications=no
+RestartApplications=no
 
 [Dirs]
 Name: "{commonappdata}\{#MyAppName}"
@@ -60,63 +62,99 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 function IsProcessRunning(const ImageName: String): Boolean;
 var
   ResultCode: Integer;
+  TempFile: String;
+  OutputText: AnsiString;
 begin
   Result := False;
+  TempFile := ExpandConstant('{tmp}\squrl-process-check.txt');
+
+  DeleteFile(TempFile);
 
   Exec(
-    ExpandConstant('{sys}\tasklist.exe'),
-    '/FI "IMAGENAME eq ' + ImageName + '" /NH',
+    ExpandConstant('{cmd}'),
+    '/C tasklist /FI "IMAGENAME eq ' + ImageName +
+    '" /NH > "' + TempFile + '"',
     '',
     SW_HIDE,
     ewWaitUntilTerminated,
     ResultCode
   );
+
+  if FileExists(TempFile) then
+  begin
+    if LoadStringFromFile(TempFile, OutputText) then
+    begin
+      if Pos(ImageName, OutputText) > 0 then
+        Result := True;
+    end;
+
+    DeleteFile(TempFile);
+  end;
 end;
 
 function KillProcess(const ImageName: String): Boolean;
 var
   ResultCode: Integer;
+  Attempt: Integer;
 begin
-  Result := Exec(
-    ExpandConstant('{sys}\taskkill.exe'),
-    '/F /T /IM "' + ImageName + '"',
-    '',
-    SW_HIDE,
-    ewWaitUntilTerminated,
-    ResultCode
-  );
+  Result := False;
 
-  Result := Result and (ResultCode = 0);
+  for Attempt := 1 to 5 do
+  begin
+    if not IsProcessRunning(ImageName) then
+    begin
+      Result := True;
+    end
+    else
+    begin
+      Exec(
+        ExpandConstant('{sys}\taskkill.exe'),
+        '/F /T /IM "' + ImageName + '"',
+        '',
+        SW_HIDE,
+        ewWaitUntilTerminated,
+        ResultCode
+      );
+
+      Sleep(500);
+    end;
+  end;
+
+  Result := not IsProcessRunning(ImageName);
 end;
 
 function StopSqurl: Boolean;
 begin
-  Result := True;
+  Result := False;
 
   KillProcess('squrl-server.exe');
   KillProcess('squrl.exe');
   KillProcess('squrl-server.exe');
-
+  
   Result :=
     not IsProcessRunning('squrl-server.exe') and
     not IsProcessRunning('squrl.exe');
 end;
 
 function ConfirmAndStopSqurl(const ActionText: String): Boolean;
+var
+  ShouldContinue: Integer;
 begin
   Result := True;
 
-  if not (IsProcessRunning('squrl.exe') or IsProcessRunning('squrl-server.exe')) then
+  if not IsProcessRunning('squrl.exe') and not IsProcessRunning('squrl-server.exe') then
     Exit;
 
-  if MsgBox(
+  ShouldContinue := MsgBox(
     'Squrl is currently running.' + #13#10 + #13#10 +
-    'Both Squrl and its background server may need to be closed before ' +
+    'All Squrl tasks and processes need to be closed before ' +
     ActionText + '.' + #13#10 + #13#10 +
     'Do you want to close Squrl and continue?',
     mbConfirmation,
     MB_YESNO
-  ) <> IDYES then
+  );
+
+  if ShouldContinue <> IDYES then
   begin
     Result := False;
     Exit;
@@ -137,17 +175,17 @@ end;
 
 function InitializeSetup(): Boolean;
 begin
-  Result := ConfirmAndStopSqurl('installing or upgrading Squrl');
+  Result := ConfirmAndStopSqurl('installing or upgrading');
 end;
 
 function InitializeUninstall(): Boolean;
 begin
-  Result := ConfirmAndStopSqurl('uninstalling Squrl');
+  Result := ConfirmAndStopSqurl('uninstalling');
 end;
 
 [Registry]
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; \
-  ValueType: string; ValueName: "Squrl"; Flags: uninsdeletevalue
+  ValueType: string; ValueName: "Squrl"; ValueData: """{app}\{#MyAppExeName}"""; Flags: uninsdeletevalue
 
 [Run]
 Filename: "netsh"; \
