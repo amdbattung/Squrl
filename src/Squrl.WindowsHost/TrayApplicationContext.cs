@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics;
+using System.Runtime.InteropServices;
 
 namespace Squrl.WindowsHost;
 
@@ -12,11 +13,12 @@ public sealed class TrayApplicationContext : ApplicationContext
     
     private readonly CancellationTokenSource _shutdownCts = new();
     private readonly CancellationToken _shutdownToken;
-    private readonly SynchronizationContext _uiContext;
     
     private bool _isReady;
     private bool _isExiting;
     private bool _isDisposed;
+    
+    private const int WmSqurlProcessExited = 0x8001;
     
     private static readonly HttpClient HttpClient = new()
     {
@@ -32,17 +34,13 @@ public sealed class TrayApplicationContext : ApplicationContext
         _processJob = processJob;
         
         _url = url;
-        
-        _uiContext = SynchronizationContext.Current
-                     ?? throw new InvalidOperationException(
-                         "No UI synchronization context is available.");
 
         _shutdownToken = _shutdownCts.Token;
         
         _squrlProcess.EnableRaisingEvents = true;
         _squrlProcess.Exited += SqurlProcessExited;
         
-        _window = new TrayWindow();
+        _window = new TrayWindow(HandleServerStopped);
 
         _notifyIcon = new NotifyIcon
         {
@@ -248,16 +246,16 @@ public sealed class TrayApplicationContext : ApplicationContext
     
     private void SqurlProcessExited(object? sender, EventArgs e)
     {
-        // Process Exited events may arrive on a worker thread.
-        _uiContext.Post(_ =>
+        if (_isExiting || _isDisposed)
         {
-            if (_isExiting || _isDisposed)
-            {
-                return;
-            }
+            return;
+        }
 
-            HandleServerStopped();
-        }, null);
+        PostMessage(
+            _window.Handle,
+            WmSqurlProcessExited,
+            IntPtr.Zero,
+            IntPtr.Zero);
     }
     
     private void HandleServerStopped()
@@ -299,11 +297,33 @@ public sealed class TrayApplicationContext : ApplicationContext
         base.ExitThreadCore();
     }
     
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool PostMessage(
+        IntPtr hWnd,
+        uint msg,
+        IntPtr wParam,
+        IntPtr lParam);
+    
     private sealed class TrayWindow : NativeWindow
     {
-        public TrayWindow()
+        private readonly Action _onProcessExited;
+
+        public TrayWindow(Action onProcessExited)
         {
+            _onProcessExited = onProcessExited;
+
             CreateHandle(new CreateParams());
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == WmSqurlProcessExited)
+            {
+                _onProcessExited();
+                return;
+            }
+
+            base.WndProc(ref m);
         }
     }
 }
