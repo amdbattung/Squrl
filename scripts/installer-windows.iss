@@ -59,6 +59,35 @@ Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 
 [Code]
+function IsProcessRunning(const ImageName: String): Boolean;
+var
+  ResultCode: Integer;
+  TempFile: String;
+  OutputText: String;
+begin
+  Result := False;
+  TempFile := ExpandConstant('{tmp}\squrl-process-check.txt');
+
+  DeleteFile(TempFile);
+
+  Exec(
+    ExpandConstant('{cmd}'),
+    '/C tasklist /FI "IMAGENAME eq ' + ImageName + '" /NH > "' + TempFile + '"',
+    '',
+    SW_HIDE,
+    ewWaitUntilTerminated,
+    ResultCode
+  );
+
+  if FileExists(TempFile) then
+  begin
+    if LoadStringFromFile(TempFile, OutputText) then
+      Result := Pos(ImageName, OutputText) > 0;
+
+    DeleteFile(TempFile);
+  end;
+end;
+
 function KillProcess(const ImageName: String): Boolean;
 var
   ResultCode: Integer;
@@ -75,12 +104,60 @@ begin
   Result := Result and (ResultCode = 0);
 end;
 
-function InitializeSetup(): Boolean;
+function StopSqurl: Boolean;
 begin
   Result := True;
 
   KillProcess('squrl-server.exe');
   KillProcess('squrl.exe');
+  KillProcess('squrl-server.exe');
+
+  Result :=
+    not IsProcessRunning('squrl-server.exe') and
+    not IsProcessRunning('squrl.exe');
+end;
+
+function ConfirmAndStopSqurl(const ActionText: String): Boolean;
+begin
+  Result := True;
+
+  if not (IsProcessRunning('squrl.exe') or IsProcessRunning('squrl-server.exe')) then
+    Exit;
+
+  if MsgBox(
+    'Squrl is currently running.' + #13#10 + #13#10 +
+    'Both Squrl and its background server may need to be closed before ' +
+    ActionText + '.' + #13#10 + #13#10 +
+    'Do you want to close Squrl and continue?',
+    mbConfirmation,
+    MB_YESNO
+  ) <> IDYES then
+  begin
+    Result := False;
+    Exit;
+  end;
+
+  if not StopSqurl then
+  begin
+    MsgBox(
+      'Unable to close all Squrl processes.' + #13#10 + #13#10 +
+      'Please close Squrl manually and try again.',
+      mbError,
+      MB_OK
+    );
+
+    Result := False;
+  end;
+end;
+
+function InitializeSetup(): Boolean;
+begin
+  Result := ConfirmAndStopSqurl('installing or upgrading Squrl');
+end;
+
+function InitializeUninstall(): Boolean;
+begin
+  Result := ConfirmAndStopSqurl('uninstalling Squrl');
 end;
 
 [Registry]
