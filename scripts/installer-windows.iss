@@ -31,8 +31,6 @@ OutputDir={#OutputDir}
 OutputBaseFilename={#OutputFileName}-{#MyAppVersion}-win-x64
 SolidCompression=yes
 WizardStyle=modern dynamic
-CloseApplications=yes
-RestartApplications=no
 
 [Dirs]
 Name: "{commonappdata}\{#MyAppName}"
@@ -62,30 +60,17 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 function IsProcessRunning(const ImageName: String): Boolean;
 var
   ResultCode: Integer;
-  TempFile: String;
-  OutputText: String;
 begin
   Result := False;
-  TempFile := ExpandConstant('{tmp}\squrl-process-check.txt');
-
-  DeleteFile(TempFile);
 
   Exec(
-    ExpandConstant('{cmd}'),
-    '/C tasklist /FI "IMAGENAME eq ' + ImageName + '" /NH > "' + TempFile + '"',
+    ExpandConstant('{sys}\tasklist.exe'),
+    '/FI "IMAGENAME eq ' + ImageName + '" /NH',
     '',
     SW_HIDE,
     ewWaitUntilTerminated,
     ResultCode
   );
-
-  if FileExists(TempFile) then
-  begin
-    if LoadStringFromFile(TempFile, OutputText) then
-      Result := Pos(ImageName, OutputText) > 0;
-
-    DeleteFile(TempFile);
-  end;
 end;
 
 function KillProcess(const ImageName: String): Boolean;
