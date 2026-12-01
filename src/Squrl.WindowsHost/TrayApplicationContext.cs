@@ -74,6 +74,10 @@ public sealed class TrayApplicationContext : ApplicationContext
                 OpenSqurl,
                 Enabled: _isReady),
             new NativeTrayMenu.Item( 
+                "Settings",
+                OpenSettings,
+                Enabled: _isReady),
+            new NativeTrayMenu.Item( 
                 "",
                 IsSeparator: true),
             new NativeTrayMenu.Item( 
@@ -176,11 +180,47 @@ public sealed class TrayApplicationContext : ApplicationContext
                 UseShellExecute = true
             });
         }
-        catch (Exception ex)
+        catch (Exception e)
         {
             MessageBox.Show(
-                ex.Message,
+                e.Message,
                 "Unable to Open Squrl",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Error);
+        }
+    }
+    
+    private void OpenSettings()
+    {
+        if (_isExiting)
+        {
+            return;
+        }
+
+        if (!_isReady)
+        {
+            MessageBox.Show(
+                "Squrl is still starting. Please try again in a moment.",
+                "Squrl",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Information);
+
+            return;
+        }
+
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = $"{_url.TrimEnd('/')}/settings",
+                UseShellExecute = true
+            });
+        }
+        catch (Exception e)
+        {
+            MessageBox.Show(
+                e.Message,
+                "Unable to Open Settings",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Error);
         }
