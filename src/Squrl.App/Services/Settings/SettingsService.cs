@@ -25,8 +25,7 @@ public sealed class SettingsService : ISettingsService
 
     public UserSettings Current => Volatile.Read(ref _current);
 
-    public SettingsService(string filePath,
-        IStartupRunner startupRunner)
+    public SettingsService(string filePath, IStartupRunner startupRunner)
     {
         _filePath = filePath;
         _startupRunner = startupRunner;
