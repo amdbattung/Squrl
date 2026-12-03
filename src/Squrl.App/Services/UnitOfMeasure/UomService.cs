@@ -138,6 +138,15 @@ public sealed partial class UomService
     {
         Func<CancellationToken, Task<Result<GetUomDto>>> action = async ct =>
         {
+            bool isUsed = await _dataContext.Items.AnyAsync(i => i.Uom.Id == id, ct);
+            
+            if (isUsed)
+            {
+                return Result<GetUomDto>.Fail("Cannot delete this UOM because it is associated " +
+                                              "with an existing item.")
+                    .WithFailureType(FailureType.BusinessLogic);
+            }
+            
             Models.UnitOfMeasure? existingUom = await _dataContext.UnitOfMeasures
                 .FirstOrDefaultAsync(u => u.Id == id, ct);
         

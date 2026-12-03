@@ -1,4 +1,5 @@
-﻿using Microsoft.EntityFrameworkCore;
+﻿using System.Globalization;
+using Microsoft.EntityFrameworkCore;
 using NodaTime;
 using Squrl.App.Common;
 using Squrl.App.Data;
@@ -279,6 +280,18 @@ public sealed partial class InventoryService : IInventoryService
     {
         Func<CancellationToken, Task<Result<GetItemDto>>> action = async ct =>
         {
+            bool isUsed = await _dataContext.SalesOrderDetails
+                              .AnyAsync(s => s.Item.Id == id, ct)
+                          || await _dataContext.PurchaseOrderDetails
+                              .AnyAsync(p => p.Item.Id == id, ct);
+            
+            if (isUsed)
+            {
+                return Result<GetItemDto>.Fail("Cannot delete this item because it is associated " +
+                                               "with an existing sales or purchase order.")
+                    .WithFailureType(FailureType.BusinessLogic);
+            }
+            
             Item? existingItem = await _dataContext.Items
                 .Include(i => i.Uom)
                 .FirstOrDefaultAsync(i => i.Id == id, ct);
@@ -422,7 +435,7 @@ public sealed partial class InventoryService : IInventoryService
             if (char.IsDigit(quantity[0]))
             {
                 // No explicit operator means we do a SET operation using the value.
-                if (!decimal.TryParse(quantity, out value))
+                if (!decimal.TryParse(quantity, CultureInfo.InvariantCulture, out value))
                 {
                     return Result<GetItemDto>.Fail("Invalid quantity.")
                         .WithFailureType(FailureType.Validation);
@@ -450,7 +463,7 @@ public sealed partial class InventoryService : IInventoryService
                 // Validate and determine operation.
                 case '+':
                     // Extract quantity by excluding the first character (operator).
-                    if (!decimal.TryParse(quantity.AsSpan(1), out value))
+                    if (!decimal.TryParse(quantity.AsSpan(1), CultureInfo.InvariantCulture, out value))
                     {
                         return Result<GetItemDto>.Fail("Invalid quantity.")
                             .WithFailureType(FailureType.Validation);
@@ -459,7 +472,7 @@ public sealed partial class InventoryService : IInventoryService
                     return await AddStocksAsync(itemId, value, ct);
                 
                 case '−' or '-':
-                    if (!decimal.TryParse(quantity.AsSpan(1), out value))
+                    if (!decimal.TryParse(quantity.AsSpan(1), CultureInfo.InvariantCulture, out value))
                     {
                         return Result<GetItemDto>.Fail("Invalid quantity.")
                             .WithFailureType(FailureType.Validation);
@@ -468,7 +481,7 @@ public sealed partial class InventoryService : IInventoryService
                     return await RemoveStocksAsync(itemId, value, ct);
                 
                 case '×' or '*' or 'x' or 'X':
-                    if (!decimal.TryParse(quantity.AsSpan(1), out value)
+                    if (!decimal.TryParse(quantity.AsSpan(1), CultureInfo.InvariantCulture, out value)
                         || value <= 0m)
                     {
                         return Result<GetItemDto>.Fail("Invalid quantity.")
@@ -487,7 +500,7 @@ public sealed partial class InventoryService : IInventoryService
                     break;
                 
                 case '÷' or '/':
-                    if (!decimal.TryParse(quantity.AsSpan(1), out value)
+                    if (!decimal.TryParse(quantity.AsSpan(1), CultureInfo.InvariantCulture, out value)
                         || value <= 0m)
                     {
                         return Result<GetItemDto>.Fail("Invalid quantity.")
@@ -506,7 +519,7 @@ public sealed partial class InventoryService : IInventoryService
                     break;
                 
                 case '=':
-                    if (!decimal.TryParse(quantity.AsSpan(1), out value))
+                    if (!decimal.TryParse(quantity.AsSpan(1), CultureInfo.InvariantCulture, out value))
                     {
                         return Result<GetItemDto>.Fail("Invalid quantity.")
                             .WithFailureType(FailureType.Validation);

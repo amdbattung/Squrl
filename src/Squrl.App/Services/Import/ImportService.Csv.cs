@@ -1,4 +1,5 @@
-﻿using FluentValidation.Results;
+﻿using System.Globalization;
+using FluentValidation.Results;
 using Microsoft.EntityFrameworkCore;
 using nietras.SeparatedValues;
 using Squrl.App.Common;
@@ -43,23 +44,31 @@ public sealed partial class ImportService
             {
                 string name = row[0].ToString().Trim();
                 string description = row[1].ToString().Trim();
-                decimal quantity = decimal.Parse(row[2].ToString());
+                decimal quantity = decimal.Parse(row[2].ToString(), CultureInfo.InvariantCulture);
                 string uomCode = row[3].ToString().Trim();
 
-                decimal? listPrice = decimal.TryParse(row[4].ToString(), out decimal lp)
+                decimal? listPrice = decimal.TryParse(row[4].ToString(),
+                    CultureInfo.InvariantCulture,
+                    out decimal lp)
                     ? lp
                     : null;
 
-                decimal? retailPrice = decimal.TryParse(row[5].ToString(), out decimal rp)
+                decimal? retailPrice = decimal.TryParse(row[5].ToString(),
+                    CultureInfo.InvariantCulture,
+                    out decimal rp)
                     ? rp
                     : null;
 
-                decimal? costPrice = decimal.TryParse(row[6].ToString(), out decimal cp)
+                decimal? costPrice = decimal.TryParse(row[6].ToString(),
+                    CultureInfo.InvariantCulture,
+                    out decimal cp)
                     ? cp
                     : null;
                 
                 decimal? lowQuantityAlertThreshold =
-                    decimal.TryParse(row[7].ToString(), out decimal threshold)
+                    decimal.TryParse(row[7].ToString(),
+                        CultureInfo.InvariantCulture,
+                        out decimal threshold)
                         ? threshold
                         : null;
 
