@@ -1,22 +1,33 @@
 ﻿@page "/suppliers/new"
-@rendermode InteractiveServer
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@attribute [StreamRendering]
 @inject ISupplierService SupplierService
+@inject UnsavedChanges UnsavedChanges
+@implements IAsyncDisposable
 
 <h1>Add Supplier</h1>
 
 <EditForm Model="_supplier" OnValidSubmit="HandleSubmit" FormName="AddSupplierForm">
     <FluentValidator />
     <div>
-        <label>Name</label>
-        <InputText @bind-Value="_supplier.Name" />
+        <label for="input_name">Name</label>
+        <InputText @bind-Value="_supplier.Name"
+                   @bind-Value:after="OnFormChanged"
+                   id="input_name" />
         <ValidationMessage For="@(() => _supplier.Name)" />
     </div>
     <div>
         <label>Description</label>
-        <InputText @bind-Value="_supplier.Description" />
+        <InputText @bind-Value="_supplier.Description"
+                   @bind-Value:after="OnFormChanged"
+                   id="input_desc" />
         <ValidationMessage For="@(() => _supplier.Description)" />
     </div>
-    <button type="submit">Submit</button>
+    <button type="submit"
+            class="btn btn-primary"
+            disabled="@(_isSubmitting)">
+        @(_isSubmitting ? "Submitting..." : "Submit")
+    </button>
 </EditForm>
 
 @if (!string.IsNullOrEmpty(_successMessage))
@@ -26,18 +37,170 @@
     </div>
 }
 
+@if (_errorMessages.Count > 0)
+{
+    <div class="alert alert-danger mt-3" role="alert">
+        <ul class="mb-0">
+            @foreach (string error in _errorMessages)
+            {
+                <li>@error</li>
+            }
+        </ul>
+    </div>
+}
+
+<NavigationLock OnBeforeInternalNavigation="OnBeforeInternalNavigation" />
+
 @code {
     private CreateSupplierDto _supplier = new();
+    
+    private readonly CreateSupplierDto _originalSupplier = new();
+    
+    private readonly CancellationTokenSource _pageCts = new();
+    
+    private bool _hasUnsavedChanges;
+    
+    private bool _isSubmitting;
+    private bool _disposed;
+    
     private string? _successMessage;
+    private IReadOnlyList<string> _errorMessages = [];
+    
+    private bool _isInteractive;
+    
+    protected override Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            _isInteractive = true;
+        }
+
+        return Task.CompletedTask;
+    }
 
     private async Task HandleSubmit()
     {
-        Result<GetSupplierDto> result = await SupplierService.CreateSupplierAsync(_supplier);
-
-        if (result.IsSuccess)
+        if (_isSubmitting)
         {
-            _supplier = new();
-            _successMessage = $"Supplier {result.Value?.Name} successfully added";
+            return;
+        }
+        
+        _isSubmitting = true;
+        
+        await UnsavedChanges.SetDirtyAsync(true);
+        
+        _successMessage = null;
+        _errorMessages = [];
+        
+        CancellationToken cancellationToken = _pageCts.Token;
+
+        try
+        {
+            Result<GetSupplierDto> result = await SupplierService
+                .CreateSupplierAsync(_supplier, cancellationToken);
+            
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (result.IsSuccess)
+            {
+                _supplier = new();
+                _hasUnsavedChanges = false;
+                
+                await UnsavedChanges.SetDirtyAsync(false);
+                
+                _successMessage = $"Supplier {result.Value?.Name} successfully added";
+            }
+            else
+            {
+                _errorMessages = result.Errors;
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            if (!_disposed)
+            {
+                _errorMessages =
+                [
+                    "An unexpected error occurred while creating supplier."
+                ];
+            }
+        }
+        finally
+        {
+            if (!_disposed)
+            {
+                _isSubmitting = false;
+                
+                await UnsavedChanges.SetDirtyAsync(
+                    _hasUnsavedChanges
+                );
+            }
+        }
+    }
+    
+    private async Task OnFormChanged()
+    {
+        _hasUnsavedChanges =
+            NormalizeString.Normalize(_supplier.Name) !=
+            NormalizeString.Normalize(_originalSupplier.Name) ||
+            NormalizeString.Normalize(_supplier.Description) !=
+            NormalizeString.Normalize(_originalSupplier.Description);
+        
+        await UnsavedChanges.SetDirtyAsync(_hasUnsavedChanges || _isSubmitting
+        );
+    }
+    
+    private async Task OnBeforeInternalNavigation(LocationChangingContext context)
+    {
+        if (!await UnsavedChanges.IsDirtyAsync())
+        {
+            return;
+        }
+
+        bool confirmed =
+            await UnsavedChanges.ConfirmNavigationAsync();
+
+        if (!confirmed)
+        {
+            context.PreventNavigation();
+            return;
+        }
+
+        await UnsavedChanges.SetDirtyAsync(false);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+
+        _pageCts.Cancel();
+        _pageCts.Dispose();
+        
+        if (!_isInteractive)
+        {
+            return;
+        }
+
+        try
+        {
+            await UnsavedChanges.SetDirtyAsync(false);
+        }
+        catch (JSDisconnectedException)
+        {
+            // The Blazor Server circuit has disconnected.
+        }
+        catch (InvalidOperationException)
+        {
+            // JavaScript interop is unavailable during static rendering.
         }
     }
 }

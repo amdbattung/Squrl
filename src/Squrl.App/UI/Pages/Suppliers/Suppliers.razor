@@ -1,5 +1,6 @@
 ﻿@page "/suppliers"
-@rendermode InteractiveServer
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@attribute [StreamRendering]
 @implements IDisposable
 @inject ISupplierService SupplierService
 @inject NavigationManager Navigation
@@ -7,20 +8,22 @@
 
 <h1>Suppliers</h1>
 
-<input class="form-control"
-       placeholder="Search supplier..."
-       value="@_searchInput"
-       @oninput="OnSearchInput" />
+<DebouncedSearch Placeholder="Search suppliers..."
+                 OnSearch="ApplySearchAsync" />
 
-<button class="btn btn-primary" @onclick="HandleAddSupplierButtonClick">+ Add Supplier</button>
+<button type="button"
+        class="btn btn-primary"
+        @onclick="HandleAddSupplierButtonClick">+ Add Supplier</button>
 
-<button class="btn btn-secondary"
+<button type="button"
+        class="btn btn-secondary"
         disabled="@(_isExportingToCsv || _isDeleting || _isExportingToExcel)"
         @onclick="HandleExportSuppliersAsCsvButtonClick">
     @(_isExportingToCsv ? "Downloading..." : "Export As CSV")
 </button>
 
-<button class="btn btn-secondary"
+<button type="button"
+        class="btn btn-secondary"
         disabled="@(_isExportingToExcel || _isDeleting || _isExportingToCsv)"
         @onclick="HandleExportSuppliersAsExcelButtonClick">
     @(_isExportingToExcel ? "Downloading..." : "Export As Excel")
@@ -33,11 +36,13 @@
     <PropertyColumn Property="s => s.Name" />
     <PropertyColumn Property="s => s.Description" />
     <TemplateColumn Title="Actions">
-        <button class="btn btn-secondary"
+        <button type="button"
+                class="btn btn-secondary"
                 @onclick="@(() => HandleEditSupplierButtonClick(context.Id ?? Guid.Empty))">
             Edit
         </button>
-        <button class="btn btn-danger"
+        <button type="button"
+                class="btn btn-danger"
                 disabled="@(_isDeleting || _isExportingToCsv || _isExportingToExcel)"
                 @onclick="@(() => HandleDeleteSupplierButtonClick(
                               context.Id ?? Guid.Empty,
@@ -91,10 +96,13 @@
         ItemsPerPage = 10
     };
     
-    private string _searchInput = string.Empty;
     private string _search = string.Empty;
     
+    private readonly CancellationTokenSource _pageCts = new();
+    private CancellationTokenSource? _deleteCts;
     private readonly Debouncer _debouncer = new();
+    
+    private bool _suppressNextRender;
     
     private bool _showDeleteConfirmationModal;
     private Guid _supplierToDeleteId;
@@ -110,6 +118,11 @@
     private async ValueTask<GridItemsProviderResult<GetSupplierDto>> LoadSuppliers(
         GridItemsProviderRequest<GetSupplierDto> request)
     {
+        using CancellationTokenSource linkedCts = CancellationTokenSource
+            .CreateLinkedTokenSource(request.CancellationToken, _pageCts.Token);
+
+        CancellationToken cancellationToken = linkedCts.Token;
+        
         try
         {
             int pageSize = request.Count ?? _pagination.ItemsPerPage;
@@ -120,7 +133,9 @@
                     _search,
                     pageNumber,
                     pageSize,
-                    cancellationToken: request.CancellationToken);
+                    cancellationToken: cancellationToken);
+            
+            cancellationToken.ThrowIfCancellationRequested();
 
             if (!result.IsSuccess || result.Value?.Suppliers is null)
             {
@@ -137,7 +152,7 @@
                 result.Value.Suppliers?.ToList() ?? [],
                 result.Value.TotalCount);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
@@ -151,59 +166,58 @@
         }
     }
     
-    private async Task OnSearchInput(ChangeEventArgs e)
+    protected override bool ShouldRender()
     {
-        _searchInput = e.Value?.ToString() ?? string.Empty;
+        if (_suppressNextRender)
+        {
+            _suppressNextRender = false;
+            return false;
+        }
 
-        await _debouncer.DebounceAsync(
-            async cancellationToken =>
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                await ApplyFiltersAsync();
-            },
-            TimeSpan.FromMilliseconds(500));
+        return true;
     }
     
-    private async Task ApplyFiltersAsync()
+    private async Task ApplySearchAsync(string search)
     {
-        string newSearch = _searchInput.Trim();
-
-        bool searchChanged = !string.Equals(
-            _search,
-            newSearch,
-            StringComparison.Ordinal);
-
-        if (!searchChanged && _grid is null)
+        if (_disposed)
         {
             return;
         }
 
-        _search = newSearch;
+        search = search.Trim();
+
+        if (string.Equals(
+                _search,
+                search,
+                StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _search = search;
         _errorMessages = [];
 
         if (_pagination.CurrentPageIndex != 0)
         {
             await _pagination.SetCurrentPageIndexAsync(0);
         }
-        else if (_grid is not null)
-        {
-            await _grid.RefreshDataAsync();
-        }
     }
 
     private void HandleAddSupplierButtonClick()
     {
+        _suppressNextRender = true;
         Navigation.NavigateTo("/suppliers/new");
     }
     
     private void HandleEditSupplierButtonClick(Guid supplierId)
     {
+        _suppressNextRender = true;
         Navigation.NavigateTo($"/suppliers/{supplierId}/edit");
     }
     
     private void HandleDeleteSupplierButtonClick(Guid supplierId, string supplierName)
     {
-        if (_isDeleting || _isExportingToCsv || _isExportingToExcel)
+        if (_isDeleting || _isExportingToCsv || _isExportingToExcel || _disposed)
         {
             return;
         }
@@ -215,17 +229,28 @@
     
     private async Task DeleteSupplier()
     {
-        if (_isDeleting)
+        if (_isDeleting || _disposed)
         {
             return;
         }
 
         _isDeleting = true;
 
+        _errorMessages = [];
+        
+        _deleteCts = CancellationTokenSource
+            .CreateLinkedTokenSource(_pageCts.Token);
+        
+        CancellationToken cancellationToken = _deleteCts.Token;
+
         try
         {
             Result<GetSupplierDto> result =
-                await SupplierService.DeleteSupplierAsync(_supplierToDeleteId);
+                await SupplierService.DeleteSupplierAsync(
+                    _supplierToDeleteId,
+                    cancellationToken);
+            
+            cancellationToken.ThrowIfCancellationRequested();
 
             if (!result.IsSuccess)
             {
@@ -240,9 +265,26 @@
                 await _grid.RefreshDataAsync();
             }
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Expected cancellation.
+        }
+        catch (Exception)
+        {
+            if (!_disposed)
+            {
+                _errorMessages =
+                [
+                    "An unexpected error occurred while deleting the supplier."
+                ];
+            }
+        }
         finally
         {
             _isDeleting = false;
+            
+            _deleteCts.Dispose();
+            _deleteCts = null;
         }
     }
     
@@ -260,19 +302,25 @@
 
     private async Task HandleExportSuppliersAsCsvButtonClick()
     {
-        if (_isExportingToCsv || _isDeleting || _isExportingToExcel)
+        if (_isExportingToCsv || _isDeleting || _isExportingToExcel || _disposed)
         {
             return;
         }
 
         _isExportingToCsv = true;
+        
         _errorMessages = [];
+        
+        CancellationToken cancellationToken = _pageCts.Token;
 
         try
         {
             await using MemoryStream stream = new();
 
-            Result result = await SupplierService.ExportSuppliersAsCsvAsync(stream);
+            Result result = await SupplierService
+                .ExportSuppliersAsCsvAsync(stream, cancellationToken);
+            
+            cancellationToken.ThrowIfCancellationRequested();
 
             if (!result.IsSuccess)
             {
@@ -284,44 +332,64 @@
 
             using DotNetStreamReference streamReference = new(stream);
 
-            string localDate = await Js.InvokeAsync<string>("getLocalDate");
+            string localDate = await Js
+                .InvokeAsync<string>("getLocalDate", cancellationToken);
 
             string fileName = $"suppliers-{localDate}" +
                               $"-squrlexport+{Guid.NewGuid().ToString("N")[..8]}.csv";
+            
+            cancellationToken.ThrowIfCancellationRequested();
 
             await Js.InvokeVoidAsync(
                 "downloadFileFromStream",
+                cancellationToken,
                 fileName,
                 streamReference);
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Expected cancellation.
+        }
         catch (Exception)
         {
-            _errorMessages =
-            [
-                "An unexpected error occurred while exporting suppliers."
-            ];
+            if (!_disposed)
+            {
+                _errorMessages =
+                [
+                    "An unexpected error occurred while exporting suppliers."
+                ];
+            }
         }
         finally
         {
-            _isExportingToCsv = false;
+            if (!_disposed)
+            {
+                _isExportingToCsv = false;
+            }
         }
     }
     
     private async Task HandleExportSuppliersAsExcelButtonClick()
     {
-        if (_isExportingToExcel || _isDeleting || _isExportingToCsv)
+        if (_isExportingToExcel || _isDeleting || _isExportingToCsv || _disposed)
         {
             return;
         }
 
         _isExportingToExcel = true;
+        
         _errorMessages = [];
+        
+        CancellationToken cancellationToken = _pageCts.Token;
 
         try
         {
             await using MemoryStream stream = new();
 
-            Result result = await SupplierService.ExportSuppliersAsExcelAsync(stream);
+            Result result = await SupplierService
+                .ExportSuppliersAsExcelAsync(stream, cancellationToken);
+            
+            cancellationToken.ThrowIfCancellationRequested();
 
             if (!result.IsSuccess)
             {
@@ -333,31 +401,57 @@
 
             using DotNetStreamReference streamReference = new(stream);
             
-            string localDate = await Js.InvokeAsync<string>("getLocalDate");
+            string localDate = await Js
+                .InvokeAsync<string>("getLocalDate", cancellationToken);
             
             string fileName = $"suppliers-{localDate}" +
                               $"-squrlexport+{Guid.NewGuid().ToString("N")[..8]}.xlsx";
+            
+            cancellationToken.ThrowIfCancellationRequested();
 
             await Js.InvokeVoidAsync(
                 "downloadFileFromStream",
+                cancellationToken,
                 fileName,
                 streamReference);
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Expected cancellation
+        }
         catch (Exception)
         {
-            _errorMessages = [
-                "An unexpected error occurred while exporting suppliers."
-            ];
+            if (!_disposed)
+            {
+                _errorMessages =
+                [
+                    "An unexpected error occurred while exporting suppliers."
+                ];
+            }
         }
         finally
         {
-            _isExportingToExcel = false;
+            if (!_disposed)
+            {
+                _isExportingToExcel = false;
+            }
         }
     }
     
     public void Dispose()
     {
+        if (_disposed)
+        {
+            return;
+        }        
+        
         _disposed = true;
+        
+        _pageCts.Cancel();
+        _deleteCts?.Cancel();
+        
         _debouncer.Dispose();
+        
+        _pageCts.Dispose();
     }
 }

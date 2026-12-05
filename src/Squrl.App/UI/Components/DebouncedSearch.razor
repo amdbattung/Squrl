@@ -1,0 +1,59 @@
+﻿@implements IDisposable
+
+<input type="search"
+       class="@CssClass"
+       value="@_value"
+       @oninput="HandleInputAsync"
+       placeholder="@Placeholder" />
+
+@code {
+    [Parameter]
+    public EventCallback<string> OnSearch { get; set; }
+
+    [Parameter]
+    public string Placeholder { get; set; } = "Search...";
+
+    [Parameter]
+    public string CssClass { get; set; } = "form-control";
+
+    private string _value = string.Empty;
+    private CancellationTokenSource? _pendingCts;
+
+    private async Task HandleInputAsync(ChangeEventArgs e)
+    {
+        _value = e.Value?.ToString() ?? string.Empty;
+        string search = _value;
+
+        CancellationTokenSource cts = new();
+
+        CancellationTokenSource? previous = Interlocked
+            .Exchange(ref _pendingCts, cts);
+
+        previous?.Cancel();
+
+        try
+        {
+            await Task.Delay(500, cts.Token);
+
+            if (ReferenceEquals(Volatile.Read(ref _pendingCts), cts))
+            {
+                await OnSearch.InvokeAsync(search);
+            }
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        {
+            // A newer input replaced this one.
+        }
+        finally
+        {
+            Interlocked.CompareExchange(ref _pendingCts, null, cts);
+
+            cts.Dispose();
+        }
+    }
+
+    public void Dispose()
+    {
+        Interlocked.Exchange(ref _pendingCts, null)?.Cancel();
+    }
+}

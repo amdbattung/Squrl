@@ -26,6 +26,7 @@ using Squrl.App.Services.Settings;
 using Squrl.App.Services.Supplier;
 using Squrl.App.Services.UnitOfMeasure;
 using Squrl.App.UI;
+using Squrl.App.UI.Shared;
 
 const string mutexName = "Squrl_Server_SingleInstance";
 
@@ -241,6 +242,8 @@ try
     builder.Services.Decorate<ISettingsService, SettingsErrorHandlingDecorator>();
     
     builder.Services.AddSingleton<IAlertService, AlertService>();
+    
+    builder.Services.AddScoped<UnsavedChanges>();
 
     WebApplication app = builder.Build();
 

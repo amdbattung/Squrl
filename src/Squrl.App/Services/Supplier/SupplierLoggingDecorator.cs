@@ -1,4 +1,5 @@
-﻿using Squrl.App.Common;
+﻿using System.Runtime.ExceptionServices;
+using Squrl.App.Common;
 using Squrl.App.Enums;
 using Squrl.App.Features.Suppliers.DTOs;
 
@@ -34,6 +35,10 @@ public sealed class SupplierLoggingDecorator : ISupplierService
                 orderDirection,
                 cancellationToken);
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
         catch (Exception e)
         {
             _logger.LogError(e, "Get Many Suppliers Request: unhandled exception.");
@@ -62,15 +67,33 @@ public sealed class SupplierLoggingDecorator : ISupplierService
             case FailureType.Unexpected:
                 _logger.LogError(result.Exception,
                     "Get Many Suppliers Request: Unhandled exception.");
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to retrieve suppliers, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to retrieve suppliers, something went wrong."))
+                    .Throw();
+
+                break;
 
             default:
                 _logger.LogError(result.Exception,
                     "Get Many Suppliers Request: Unhandled failure type {FailureType}.",
                     Enum.GetName(result.FailureType ?? FailureType.Exception));
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to retrieve suppliers, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to retrieve suppliers, something went wrong."))
+                    .Throw();
+
+                break;
         }
         
         return result;
@@ -83,6 +106,10 @@ public sealed class SupplierLoggingDecorator : ISupplierService
         try
         {
             result = await _supplierService.CreateSupplierAsync(supplier, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception e)
         {
@@ -112,15 +139,33 @@ public sealed class SupplierLoggingDecorator : ISupplierService
             case FailureType.Unexpected:
                 _logger.LogError(result.Exception,
                     "Create Supplier Request: unhandled exception.");
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to create supplier, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to create supplier, something went wrong."))
+                    .Throw();
+
+                break;
                 
             default:
                 _logger.LogError(result.Exception,
                     "Create Supplier Request: unhandled failure type {FailureType}.",
                     Enum.GetName(result.FailureType ?? FailureType.Exception));
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to create supplier, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to create supplier, something went wrong."))
+                    .Throw();
+
+                break;
         }
     
         return result;
@@ -133,6 +178,10 @@ public sealed class SupplierLoggingDecorator : ISupplierService
         try
         {
             result = await _supplierService.GetSupplierByIdAsync(id, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception e)
         {
@@ -162,15 +211,33 @@ public sealed class SupplierLoggingDecorator : ISupplierService
             case FailureType.Unexpected:
                 _logger.LogError(result.Exception,
                     "Get Supplier By ID Request: unhandled exception.");
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to retrieve supplier, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to retrieve supplier, something went wrong."))
+                    .Throw();
+
+                break;
             
             default:
                 _logger.LogError(result.Exception,
                     "Get Supplier By ID Request: unhandled failure type {FailureType}.",
                     Enum.GetName(result.FailureType ?? FailureType.Exception));
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to retrieve supplier, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to retrieve supplier, something went wrong."))
+                    .Throw();
+
+                break;
         }
         
         return result;
@@ -183,6 +250,10 @@ public sealed class SupplierLoggingDecorator : ISupplierService
         try
         { 
             result = await _supplierService.UpdateSupplierAsync(id, supplier, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception e)
         {
@@ -210,15 +281,33 @@ public sealed class SupplierLoggingDecorator : ISupplierService
             case FailureType.Exception:
                 _logger.LogError(result.Exception,
                     "Update Supplier Request: unhandled exception.");
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to update supplier, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to update supplier, something went wrong."))
+                    .Throw();
+
+                break;
             
             default:
                 _logger.LogError(result.Exception,
                     "Update Supplier Request: unhandled failure type {FailureType}.",
                     Enum.GetName(result.FailureType ?? FailureType.Exception));
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to update supplier, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to updage supplier, something went wrong."))
+                    .Throw();
+
+                break;
         }
         
         return result;
@@ -231,6 +320,10 @@ public sealed class SupplierLoggingDecorator : ISupplierService
         try
         {
             result = await _supplierService.DeleteSupplierAsync(id, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception e)
         {
@@ -260,15 +353,33 @@ public sealed class SupplierLoggingDecorator : ISupplierService
             case FailureType.Unexpected:
                 _logger.LogError(result.Exception,
                     "Delete Supplier Request: unhandled exception.");
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to delete supplier, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to delete supplier, something went wrong."))
+                    .Throw();
+
+                break;
                 
             default:
                 _logger.LogError(result.Exception,
                     "Delete Supplier Request: unhandled failure type {FailureType}.",
                     Enum.GetName(result.FailureType ?? FailureType.Exception));
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to delete supplier, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to delete supplier, something went wrong."))
+                    .Throw();
+
+                break;
         }
         
         return result;
@@ -282,6 +393,10 @@ public sealed class SupplierLoggingDecorator : ISupplierService
         try
         {
             result = await _supplierService.ExportSuppliersAsCsvAsync(destination, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception e)
         {
@@ -310,15 +425,33 @@ public sealed class SupplierLoggingDecorator : ISupplierService
             case FailureType.Unexpected:
                 _logger.LogError(result.Exception,
                     "Export Suppliers As CSV Request: unhandled exception.");
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to export suppliers, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to export suppliers, something went wrong."))
+                    .Throw();
+
+                break;
                 
             default:
                 _logger.LogError(result.Exception,
                     "Export Suppliers As CSV Request: unhandled failure type {FailureType}.",
                     Enum.GetName(result.FailureType ?? FailureType.Exception));
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to export suppliers, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to export suppliers, something went wrong."))
+                    .Throw();
+
+                break;
         }
         
         return result;
@@ -331,6 +464,10 @@ public sealed class SupplierLoggingDecorator : ISupplierService
         try
         {
             result = await _supplierService.ExportSuppliersAsExcelAsync(destination, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception e)
         {
@@ -359,15 +496,33 @@ public sealed class SupplierLoggingDecorator : ISupplierService
             case FailureType.Unexpected:
                 _logger.LogError(result.Exception,
                     "Export Suppliers As Excel Request: unhandled exception.");
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to export suppliers, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to export suppliers, something went wrong."))
+                    .Throw();
+
+                break;
                 
             default:
                 _logger.LogError(result.Exception,
                     "Export Suppliers As CSV Request: unhandled failure type {FailureType}.",
                     Enum.GetName(result.FailureType ?? FailureType.Exception));
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to export suppliers, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to export suppliers, something went wrong."))
+                    .Throw();
+
+                break;
         }
         
         return result;

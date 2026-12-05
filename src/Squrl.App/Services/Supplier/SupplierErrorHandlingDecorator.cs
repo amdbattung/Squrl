@@ -33,7 +33,7 @@ public sealed class SupplierErrorHandlingDecorator : ISupplierService
                 ? result
                 : result.WithoutException();
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
@@ -56,7 +56,7 @@ public sealed class SupplierErrorHandlingDecorator : ISupplierService
                 ? result
                 : result.WithoutException();
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
@@ -79,7 +79,7 @@ public sealed class SupplierErrorHandlingDecorator : ISupplierService
                 ? result
                 : result.WithoutException();
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
@@ -102,7 +102,7 @@ public sealed class SupplierErrorHandlingDecorator : ISupplierService
                 ? result
                 : result.WithoutException();
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
@@ -125,7 +125,7 @@ public sealed class SupplierErrorHandlingDecorator : ISupplierService
                 ? result
                 : result.WithoutException();
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
@@ -149,7 +149,7 @@ public sealed class SupplierErrorHandlingDecorator : ISupplierService
                 ? result
                 : result.WithoutException();
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
@@ -172,7 +172,7 @@ public sealed class SupplierErrorHandlingDecorator : ISupplierService
                 ? result
                 : result.WithoutException();
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
