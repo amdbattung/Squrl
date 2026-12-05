@@ -1,4 +1,5 @@
-﻿using Squrl.App.Common;
+﻿using System.Runtime.ExceptionServices;
+using Squrl.App.Common;
 using Squrl.App.Enums;
 using Squrl.App.Features.UnitOfMeasures.DTOs;
 
@@ -34,6 +35,10 @@ public sealed class UomLoggingDecorator : IUomService
                 orderDirection,
                 cancellationToken);
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
         catch (Exception e)
         {
             _logger.LogError(e, "Get Many UOMs Request: unhandled exception.");
@@ -62,15 +67,33 @@ public sealed class UomLoggingDecorator : IUomService
             case FailureType.Unexpected:
                 _logger.LogError(result.Exception,
                     "Get Many UOMs Request: Unhandled exception.");
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to retrieve UOMs, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to retrieve UOMs, something went wrong."))
+                    .Throw();
+
+                break;
 
             default:
                 _logger.LogError(result.Exception,
                     "Get Many UOMs Request: Unhandled failure type {FailureType}.",
                     Enum.GetName(result.FailureType ?? FailureType.Exception));
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to retrieve UOMs, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to retrieve UOMs, something went wrong."))
+                    .Throw();
+
+                break;
         }
         
         return result;
@@ -83,6 +106,10 @@ public sealed class UomLoggingDecorator : IUomService
         try
         {
             result = await _uomService.CreateUomAsync(uom, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception e)
         {
@@ -112,15 +139,33 @@ public sealed class UomLoggingDecorator : IUomService
             case FailureType.Unexpected:
                 _logger.LogError(result.Exception,
                     "Create UOM Request: unhandled exception.");
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to create UOM, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to create UOM, something went wrong."))
+                    .Throw();
+
+                break;
                 
             default:
                 _logger.LogError(result.Exception,
                     "Create UOM Request: unhandled failure type {FailureType}.",
                     Enum.GetName(result.FailureType ?? FailureType.Exception));
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to create UOM, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to create UOM, something went wrong."))
+                    .Throw();
+
+                break;
         }
     
         return result;
@@ -133,6 +178,10 @@ public sealed class UomLoggingDecorator : IUomService
         try
         {
             result = await _uomService.GetUomByIdAsync(id, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception e)
         {
@@ -162,15 +211,33 @@ public sealed class UomLoggingDecorator : IUomService
             case FailureType.Unexpected:
                 _logger.LogError(result.Exception,
                     "Get UOM By ID Request: unhandled exception.");
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to retrieve UOM, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to retrieve UOM, something went wrong."))
+                    .Throw();
+
+                break;
                 
             default:
                 _logger.LogError(result.Exception,
                     "Get UOM By ID Request: unhandled failure type {FailureType}.",
                     Enum.GetName(result.FailureType ?? FailureType.Exception));
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to retrieve UOM, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to retrieve UOM, something went wrong."))
+                    .Throw();
+
+                break;
         }
         
         return result;
@@ -183,6 +250,10 @@ public sealed class UomLoggingDecorator : IUomService
         try
         {
             result = await _uomService.UpdateUomAsync(id, uom, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception e)
         {
@@ -212,15 +283,33 @@ public sealed class UomLoggingDecorator : IUomService
             case FailureType.Unexpected:
                 _logger.LogError(result.Exception,
                     "Update UOM Request: unhandled exception.");
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to update supplier, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to update UOM, something went wrong."))
+                    .Throw();
+
+                break;
                 
             default:
                 _logger.LogError(result.Exception,
                     "Update UOM Request: unhandled failure type {FailureType}.",
                     Enum.GetName(result.FailureType ?? FailureType.Exception));
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to update UOM, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to update UOM, something went wrong."))
+                    .Throw();
+
+                break;
         }
         
         return result;
@@ -233,6 +322,10 @@ public sealed class UomLoggingDecorator : IUomService
         try
         {
             result = await _uomService.DeleteUomAsync(id, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception e)
         {
@@ -262,15 +355,33 @@ public sealed class UomLoggingDecorator : IUomService
             case FailureType.Unexpected:
                 _logger.LogError(result.Exception,
                     "Delete UOM Request: unhandled exception.");
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to delete UOM, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to delete UOM, something went wrong."))
+                    .Throw();
+
+                break;
                 
             default:
                 _logger.LogError(result.Exception,
                     "Delete UOM Request: unhandled failure type {FailureType}.",
                     Enum.GetName(result.FailureType ?? FailureType.Exception));
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to delete UOM, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to delete UOM, something went wrong."))
+                    .Throw();
+
+                break;
         }
         
         return result;
@@ -283,6 +394,10 @@ public sealed class UomLoggingDecorator : IUomService
         try
         {
             result = await _uomService.ExportUomsAsCsvAsync(destination, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception e)
         {
@@ -311,15 +426,33 @@ public sealed class UomLoggingDecorator : IUomService
             case FailureType.Unexpected:
                 _logger.LogError(result.Exception,
                     "Export UOMs As CSV Request: unhandled exception.");
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to export UOMs, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to export UOMs, something went wrong."))
+                    .Throw();
+
+                break;
                 
             default:
                 _logger.LogError(result.Exception,
                     "Export UOMs As CSV Request: unhandled failure type {FailureType}.",
                     Enum.GetName(result.FailureType ?? FailureType.Exception));
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to export UOMs, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to export UOMs, something went wrong."))
+                    .Throw();
+
+                break;
         }
         
         return result;
@@ -332,6 +465,10 @@ public sealed class UomLoggingDecorator : IUomService
         try
         {
             result = await _uomService.ExportUomsAsExcelAsync(destination, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception e)
         {
@@ -360,15 +497,33 @@ public sealed class UomLoggingDecorator : IUomService
             case FailureType.Unexpected:
                 _logger.LogError(result.Exception,
                     "Export UOMs As Excel Request: unhandled exception.");
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to export UOMs, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to export UOMs, something went wrong."))
+                    .Throw();
+
+                break;
                 
             default:
                 _logger.LogError(result.Exception,
                     "Export UOMs As Excel Request: unhandled failure type {FailureType}.",
                     Enum.GetName(result.FailureType ?? FailureType.Exception));
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to export UOMs, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to export UOMs, something went wrong."))
+                    .Throw();
+
+                break;
         }
         
         return result;

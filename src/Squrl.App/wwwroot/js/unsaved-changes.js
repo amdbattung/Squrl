@@ -110,7 +110,6 @@
 
         if (!window.confirm(message)) {
             event.preventDefault();
-            event.stopImmediatePropagation();
             return;
         }
 
@@ -136,19 +135,10 @@
 
         if (!window.confirm(message)) {
             // Re-create the guard entry.
-            history.pushState(
-                {
-                    ...(originalHistoryState &&
-                    typeof originalHistoryState === "object"
-                        ? originalHistoryState
-                        : {}),
-                    __squrlUnsavedGuard: true
-                },
-                "",
-                guardUrl
-            );
+            restoringHistory = true;
 
-            historyGuardActive = true;
+            history.forward();
+
             return;
         }
 

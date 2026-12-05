@@ -1,9 +1,9 @@
 ﻿@page "/suppliers/new"
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
 @attribute [StreamRendering]
+@implements IAsyncDisposable
 @inject ISupplierService SupplierService
 @inject UnsavedChanges UnsavedChanges
-@implements IAsyncDisposable
 
 <h1>Add Supplier</h1>
 
@@ -17,7 +17,7 @@
         <ValidationMessage For="@(() => _supplier.Name)" />
     </div>
     <div>
-        <label>Description</label>
+        <label for="input_desc">Description</label>
         <InputText @bind-Value="_supplier.Description"
                    @bind-Value:after="OnFormChanged"
                    id="input_desc" />
@@ -65,22 +65,10 @@
     
     private string? _successMessage;
     private IReadOnlyList<string> _errorMessages = [];
-    
-    private bool _isInteractive;
-    
-    protected override Task OnAfterRenderAsync(bool firstRender)
-    {
-        if (firstRender)
-        {
-            _isInteractive = true;
-        }
-
-        return Task.CompletedTask;
-    }
 
     private async Task HandleSubmit()
     {
-        if (_isSubmitting)
+        if (_isSubmitting || _disposed)
         {
             return;
         }
@@ -117,7 +105,7 @@
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            throw;
+            // Expected cancellation
         }
         catch (Exception)
         {
@@ -144,6 +132,11 @@
     
     private async Task OnFormChanged()
     {
+        if (_disposed)
+        {
+            return;
+        }
+        
         _hasUnsavedChanges =
             NormalizeString.Normalize(_supplier.Name) !=
             NormalizeString.Normalize(_originalSupplier.Name) ||
@@ -156,7 +149,7 @@
     
     private async Task OnBeforeInternalNavigation(LocationChangingContext context)
     {
-        if (!await UnsavedChanges.IsDirtyAsync())
+        if (_disposed || !await UnsavedChanges.IsDirtyAsync())
         {
             return;
         }
@@ -184,11 +177,6 @@
 
         _pageCts.Cancel();
         _pageCts.Dispose();
-        
-        if (!_isInteractive)
-        {
-            return;
-        }
 
         try
         {

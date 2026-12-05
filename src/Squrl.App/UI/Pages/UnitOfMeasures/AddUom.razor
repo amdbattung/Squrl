@@ -1,27 +1,40 @@
 ﻿@page "/uoms/new"
-@rendermode InteractiveServer
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@attribute [StreamRendering]
+@implements IAsyncDisposable
 @inject IUomService UomService
+@inject UnsavedChanges UnsavedChanges
 
 <h1>Add Unit of Measure</h1>
 
 <EditForm Model="_uom" OnValidSubmit="HandleSubmit" FormName="AddUomForm">
     <FluentValidator />
     <div>
-        <label>Name</label>
-        <InputText @bind-Value="_uom.Name" />
+        <label for="input_name">Name</label>
+        <InputText @bind-Value="_uom.Name"
+                   @bind-Value:after="OnFormChanged"
+                   id="input_name" />
         <ValidationMessage For="@(() => _uom.Name)" />
     </div>
     <div>
-        <label>Code</label>
-        <InputText @bind-Value="_uom.Code" />
+        <label for="input_code">Code</label>
+        <InputText @bind-Value="_uom.Code" 
+                   @bind-Value:after="OnFormChanged"
+                   id="input_code" />
         <ValidationMessage For="@(() => _uom.Code)" />
     </div>
     <div>
-        <label>Description</label>
-        <InputText @bind-Value="_uom.Description" />
+        <label for="input_desc">Description</label>
+        <InputText @bind-Value="_uom.Description" 
+                   @bind-Value:after="OnFormChanged"
+                   id="input_desc" />
         <ValidationMessage For="@(() => _uom.Description)" />
     </div>
-    <button type="submit">Submit</button>
+    <button type="submit"
+            class="btn btn-primary"
+            disabled="@(_isSubmitting)">
+        @(_isSubmitting ? "Submitting..." : "Submit")
+    </button>
 </EditForm>
 
 @if (!string.IsNullOrEmpty(_successMessage))
@@ -31,18 +44,160 @@
     </div>
 }
 
+@if (_errorMessages.Count > 0)
+{
+    <div class="alert alert-danger mt-3" role="alert">
+        <ul class="mb-0">
+            @foreach (string error in _errorMessages)
+            {
+                <li>@error</li>
+            }
+        </ul>
+    </div>
+}
+
+<NavigationLock OnBeforeInternalNavigation="OnBeforeInternalNavigation" />
+
 @code {
     private CreateUomDto _uom = new();
+    
+    private readonly CreateUomDto _originalUom = new();
+    
+    private readonly CancellationTokenSource _pageCts = new();
+    
+    private bool _hasUnsavedChanges;
+    
+    private bool _isSubmitting;
+    private bool _disposed;
+    
     private string? _successMessage;
+    private IReadOnlyList<string> _errorMessages = [];
 
     private async Task HandleSubmit()
     {
-        Result<GetUomDto> result = await UomService.CreateUomAsync(_uom);
-
-        if (result.IsSuccess)
+        if (_isSubmitting || _disposed)
         {
-            _uom = new();
-            _successMessage = $"Unit of measure {result.Value?.Name} successfully added";
+            return;
+        }
+        
+        _isSubmitting = true;
+        
+        await UnsavedChanges.SetDirtyAsync(true);
+        
+        _successMessage = null;
+        _errorMessages = [];
+        
+        CancellationToken cancellationToken = _pageCts.Token;
+
+        try
+        {
+            Result<GetUomDto> result = await UomService
+                .CreateUomAsync(_uom, cancellationToken);
+            
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (result.IsSuccess)
+            {
+                _uom = new();
+                _hasUnsavedChanges = false;
+                
+                await UnsavedChanges.SetDirtyAsync(false);
+                
+                _successMessage = $"UOM {result.Value?.Name} successfully added";
+            }
+            else
+            {
+                _errorMessages = result.Errors;
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Expected cancellation
+        }
+        catch (Exception)
+        {
+            if (!_disposed)
+            {
+                _errorMessages =
+                [
+                    "An unexpected error occurred while creating UOM."
+                ];
+            }
+        }
+        finally
+        {
+            if (!_disposed)
+            {
+                _isSubmitting = false;
+                
+                await UnsavedChanges.SetDirtyAsync(
+                    _hasUnsavedChanges
+                );
+            }
+        }
+    }
+    
+    private async Task OnFormChanged()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+        
+        _hasUnsavedChanges =
+            NormalizeString.Normalize(_uom.Name) !=
+            NormalizeString.Normalize(_originalUom.Name) ||
+            NormalizeString.Normalize(_uom.Code) !=
+            NormalizeString.Normalize(_originalUom.Code) ||
+            NormalizeString.Normalize(_uom.Description) !=
+            NormalizeString.Normalize(_originalUom.Description);
+        
+        await UnsavedChanges.SetDirtyAsync(_hasUnsavedChanges || _isSubmitting
+        );
+    }
+    
+    private async Task OnBeforeInternalNavigation(LocationChangingContext context)
+    {
+        if (_disposed || !await UnsavedChanges.IsDirtyAsync())
+        {
+            return;
+        }
+
+        bool confirmed =
+            await UnsavedChanges.ConfirmNavigationAsync();
+
+        if (!confirmed)
+        {
+            context.PreventNavigation();
+            return;
+        }
+
+        await UnsavedChanges.SetDirtyAsync(false);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+
+        _pageCts.Cancel();
+        _pageCts.Dispose();
+
+        try
+        {
+            await UnsavedChanges.SetDirtyAsync(false);
+        }
+        catch (JSDisconnectedException)
+        {
+            // The Blazor Server circuit has disconnected.
+        }
+        catch (InvalidOperationException)
+        {
+            // JavaScript interop is unavailable during static rendering.
         }
     }
 }

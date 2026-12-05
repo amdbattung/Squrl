@@ -1,10 +1,10 @@
 ﻿@page "/suppliers/{SupplierId:guid}/edit"
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
 @attribute [StreamRendering]
+@implements IAsyncDisposable
 @inject ISupplierService SupplierService
 @inject NavigationManager Navigation
 @inject UnsavedChanges UnsavedChanges
-@implements IAsyncDisposable
 
 <h1>Edit Supplier</h1>
 
@@ -60,9 +60,9 @@ else
 <NavigationLock OnBeforeInternalNavigation="OnBeforeInternalNavigation" />
 
 @code {
-    private UpdateSupplierDto? _supplier = new();
+    private UpdateSupplierDto? _supplier;
     
-    private CreateSupplierDto? _originalSupplier = new();
+    private UpdateSupplierDto? _originalSupplier;
     
     private readonly CancellationTokenSource _pageCts = new();
     
@@ -79,30 +79,54 @@ else
     
     protected override async Task OnInitializedAsync()
     {
-        GetSupplierDto? supplierResult = (await SupplierService.GetSupplierByIdAsync(SupplierId)).Value;
-            
-        if (supplierResult is null)
+        if (_disposed)
         {
-            Navigation.NotFound();
             return;
         }
+        
+        CancellationToken cancellationToken = _pageCts.Token;
 
-        _supplier = new()
+        try
         {
-            Name = supplierResult.Name,
-            Description = supplierResult.Description
-        };
+            Result<GetSupplierDto> supplierResult = await SupplierService
+                .GetSupplierByIdAsync(SupplierId, cancellationToken);
             
-        _originalSupplier = new()
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (!supplierResult.IsSuccess || supplierResult.Value is null)
+            {
+                Navigation.NotFound();
+                return;
+            }
+
+            _supplier = new()
+            {
+                Name = supplierResult.Value.Name,
+                Description = supplierResult.Value.Description
+            };
+            
+            _originalSupplier = new()
+            {
+                Name = _supplier.Name,
+                Description = _supplier.Description
+            };
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            Name = _supplier.Name,
-            Description = _supplier.Description
-        };
+            // Expected cancellation
+        }
+        catch (Exception)
+        {
+            if (!_disposed)
+            {
+                Navigation.NotFound();
+            }
+        }
     }
     
     private async Task HandleSubmit()
     {
-        if (_isSubmitting || !_hasUnsavedChanges)
+        if (_isSubmitting || !_hasUnsavedChanges || _disposed)
         {
             return;
         }
@@ -113,8 +137,6 @@ else
         }
         
         _isSubmitting = true;
-            
-        await UnsavedChanges.SetDirtyAsync(true);
         
         _successMessage = null;
         _errorMessages = [];
@@ -123,6 +145,8 @@ else
 
         try
         {
+            await UnsavedChanges.SetDirtyAsync(true);
+            
             Result<GetSupplierDto> result = await SupplierService
                 .UpdateSupplierAsync(SupplierId, _supplier, cancellationToken);
             
@@ -146,7 +170,7 @@ else
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            throw;
+            // Expected cancellation
         }
         catch (Exception)
         {
@@ -173,6 +197,11 @@ else
     
     private async Task OnFormChanged()
     {
+        if (_disposed)
+        {
+            return;
+        }
+        
         _hasUnsavedChanges =
             NormalizeString.Normalize(_supplier?.Name) !=
             NormalizeString.Normalize(_originalSupplier?.Name) ||
@@ -185,7 +214,7 @@ else
     
     private async Task OnBeforeInternalNavigation(LocationChangingContext context)
     {
-        if (!await UnsavedChanges.IsDirtyAsync())
+        if (_disposed || !await UnsavedChanges.IsDirtyAsync())
         {
             return;
         }

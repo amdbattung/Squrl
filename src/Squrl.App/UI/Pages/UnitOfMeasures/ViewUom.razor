@@ -1,0 +1,12 @@
+﻿@page "/uoms/{UomId:guid}"
+@inject NavigationManager Navigation
+
+@code {
+    [Parameter]
+    public required Guid UomId { get; set; }
+    
+    protected override void OnInitialized()
+    {
+        Navigation.NavigateTo($"/uoms/{UomId}/edit");
+    }
+}

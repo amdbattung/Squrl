@@ -1,5 +1,6 @@
 ﻿@page "/uoms"
-@rendermode InteractiveServer
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@attribute [StreamRendering]
 @implements IDisposable
 @inject IUomService UomService
 @inject NavigationManager Navigation
@@ -7,20 +8,24 @@
 
 <h1>Unit of Measures</h1>
 
-<input class="form-control"
-       placeholder="Search UOM..."
-       value="@_searchInput"
-       @oninput="OnSearchInput" />
+<DebouncedSearch Placeholder="Search UOMs..."
+                 OnSearch="ApplySearchAsync" />
 
-<button class="btn btn-primary" @onclick="HandleAddUomButtonClick">+ Add UOM</button>
+<button type="button"
+        class="btn btn-primary"
+        @onclick="HandleAddUomButtonClick">
+    + Add UOM
+</button>
 
-<button class="btn btn-secondary"
+<button type="button"
+        class="btn btn-secondary"
         disabled="@(_isExportingToCsv || _isDeleting || _isExportingToExcel)"
         @onclick="HandleExportUomsAsCsvButtonClick">
     @(_isExportingToCsv ? "Downloading..." : "Export As CSV")
 </button>
 
-<button class="btn btn-secondary"
+<button type="button"
+        class="btn btn-secondary"
         disabled="@(_isExportingToExcel || _isDeleting || _isExportingToCsv)"
         @onclick="HandleExportUomsAsExcelButtonClick">
     @(_isExportingToExcel ? "Downloading..." : "Export As Excel")
@@ -28,7 +33,7 @@
 
 <QuickGrid @ref="_grid"
            TGridItem="GetUomDto"
-           ItemsProvider="LoadUoms"
+           ItemsProvider="LoadUomsAsync"
            Pagination="@_pagination">
     <PropertyColumn Property="u => u.Name" />
     <PropertyColumn Property="u => u.Code" />
@@ -40,7 +45,9 @@
         </button>
         <button class="btn btn-danger"
                 disabled="@(_isDeleting)"
-                @onclick="@(() => HandleDeleteUomButtonClick(context.Id ?? Guid.Empty))">
+                @onclick="@(() => HandleDeleteUomButtonClick(
+                              context.Id ?? Guid.Empty,
+                              context.Name ?? string.Empty))">
             @(_isDeleting ? "Deleting..." : "Delete")
         </button>
     </TemplateColumn>
@@ -68,6 +75,20 @@
     </div>
 }
 
+<Modal
+    IsVisible="@_showDeleteConfirmationModal"
+    Title="Delete UOM"
+    Message="@($"Are you sure you want to delete '{_uomToDeleteName}'? This action cannot be undone.")"
+    Action="ModalAction.ConfirmCancel"
+    ConfirmText="Delete"
+    CancelText="Cancel"
+    ConfirmButtonClass="btn-danger"
+    IsBusy="@_isDeleting"
+    BusyText="Deleting..."
+    OnConfirm="DeleteUomAsync"
+    OnCancel="CancelDeleteUom"
+    OnClose="CancelDeleteUom" />
+
 @code {
     private QuickGrid<GetUomDto>? _grid;
     
@@ -76,10 +97,17 @@
         ItemsPerPage = 10
     };
     
-    private string _searchInput = string.Empty;
     private string _search = string.Empty;
     
+    private readonly CancellationTokenSource _pageCts = new();
+    private CancellationTokenSource? _deleteCts;
     private readonly Debouncer _debouncer = new();
+    
+    private bool _suppressNextRender;
+    
+    private bool _showDeleteConfirmationModal;
+    private Guid _uomToDeleteId;
+    private string _uomToDeleteName = string.Empty;
     
     private bool _isDeleting;
     private bool _isExportingToCsv;
@@ -87,10 +115,26 @@
     private bool _disposed;
     
     private IReadOnlyList<string> _errorMessages = [];
+    
+    protected override bool ShouldRender()
+    {
+        if (_suppressNextRender)
+        {
+            _suppressNextRender = false;
+            return false;
+        }
 
-    private async ValueTask<GridItemsProviderResult<GetUomDto>> LoadUoms(
+        return true;
+    }
+
+    private async ValueTask<GridItemsProviderResult<GetUomDto>> LoadUomsAsync(
         GridItemsProviderRequest<GetUomDto> request)
     {
+        using CancellationTokenSource linkedCts = CancellationTokenSource
+            .CreateLinkedTokenSource(request.CancellationToken, _pageCts.Token);
+
+        CancellationToken cancellationToken = linkedCts.Token;
+        
         try
         {
             int pageSize = request.Count ?? _pagination.ItemsPerPage;
@@ -100,7 +144,9 @@
                 _search,
                 pageNumber,
                 pageSize,
-                cancellationToken: request.CancellationToken);
+                cancellationToken: cancellationToken);
+            
+            cancellationToken.ThrowIfCancellationRequested();
 
             if (!result.IsSuccess || result.Value?.Uoms is null)
             {
@@ -117,120 +163,164 @@
                 result.Value.Uoms?.ToList() ?? [],
                 result.Value.TotalCount);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            throw;
+            // Expected cancellation
         }
         catch (Exception)
         {
             _errorMessages = ["An unexpected error occurred while loading UOMs."];
-
-            return GridItemsProviderResult.From(
-                Array.Empty<GetUomDto>(),
-                0);
         }
+        
+        return GridItemsProviderResult.From(
+            Array.Empty<GetUomDto>(),
+            0);
     }
     
-    private async Task OnSearchInput(ChangeEventArgs e)
+    private async Task ApplySearchAsync(string search)
     {
-        _searchInput = e.Value?.ToString() ?? string.Empty;
-
-        await _debouncer.DebounceAsync(
-            async cancellationToken =>
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                await ApplyFiltersAsync();
-            },
-            TimeSpan.FromMilliseconds(500));
-    }
-    
-    private async Task ApplyFiltersAsync()
-    {
-        string newSearch = _searchInput.Trim();
-
-        bool searchChanged = !string.Equals(
-            _search,
-            newSearch,
-            StringComparison.Ordinal);
-
-        if (!searchChanged && _grid is null)
+        if (_disposed)
         {
             return;
         }
 
-        _search = newSearch;
+        search = search.Trim();
+
+        if (string.Equals(
+                _search,
+                search,
+                StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _search = search;
         _errorMessages = [];
 
         if (_pagination.CurrentPageIndex != 0)
         {
             await _pagination.SetCurrentPageIndexAsync(0);
         }
-        else if (_grid is not null)
-        {
-            await _grid.RefreshDataAsync();
-        }
     }
 
     private void HandleAddUomButtonClick()
     {
+        _suppressNextRender = true;
         Navigation.NavigateTo("/uoms/new");
     }
     
     private void HandleEditUomButtonClick(Guid uomId)
     {
+        _suppressNextRender = true;
         Navigation.NavigateTo($"/uoms/{uomId}/edit");
     }
     
-    private async Task HandleDeleteUomButtonClick(Guid uomId)
+    private void HandleDeleteUomButtonClick(Guid uomId, string uomName)
     {
-        if (_isDeleting || _isExportingToCsv || _isExportingToExcel)
+        if (_isDeleting || _isExportingToCsv || _isExportingToExcel || _disposed)
+        {
+            return;
+        }
+
+        _uomToDeleteId = uomId;
+        _uomToDeleteName = uomName;
+        _showDeleteConfirmationModal = true;
+    }
+    
+    private async Task DeleteUomAsync()
+    {
+        if (_isDeleting || _isExportingToCsv || _isExportingToExcel || _disposed)
         {
             return;
         }
 
         _isDeleting = true;
+
         _errorMessages = [];
+        
+        _deleteCts = CancellationTokenSource
+            .CreateLinkedTokenSource(_pageCts.Token);
+        
+        CancellationToken cancellationToken = _deleteCts.Token;
 
         try
         {
-            Result<GetUomDto> result = await UomService.DeleteUomAsync(uomId);
+            Result<GetUomDto> result =
+                await UomService.DeleteUomAsync(
+                    _uomToDeleteId,
+                    cancellationToken);
+            
+            cancellationToken.ThrowIfCancellationRequested();
 
             if (!result.IsSuccess)
             {
                 _errorMessages = result.Errors;
                 return;
             }
+
+            _showDeleteConfirmationModal = false;
 
             if (_grid is not null)
             {
                 await _grid.RefreshDataAsync();
             }
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Expected cancellation.
+        }
         catch (Exception)
         {
-            _errorMessages = ["An unexpected error occurred while deleting UOM."];
+            if (!_disposed)
+            {
+                _errorMessages =
+                [
+                    "An unexpected error occurred while deleting UOM."
+                ];
+            }
         }
         finally
         {
             _isDeleting = false;
+            
+            _deleteCts.Dispose();
+            _deleteCts = null;
         }
+    }
+    
+    private void CancelDeleteUom()
+    {
+        if (_isDeleting || _disposed)
+        {
+            return;
+        }
+
+        _showDeleteConfirmationModal = false;
+        _uomToDeleteId = Guid.Empty;
+        _uomToDeleteName = string.Empty;
     }
     
     private async Task HandleExportUomsAsCsvButtonClick()
     {
-        if (_isExportingToCsv || _isDeleting || _isExportingToExcel)
+        if (_isExportingToCsv || _isDeleting || _isExportingToExcel || _disposed)
         {
             return;
         }
 
         _isExportingToCsv = true;
+        
         _errorMessages = [];
+        
+        CancellationToken cancellationToken = _pageCts.Token;
 
         try
         {
             await using MemoryStream stream = new();
 
-            Result result = await UomService.ExportUomsAsCsvAsync(stream);
+            Result result = await UomService
+                .ExportUomsAsCsvAsync(stream, cancellationToken);
+            
+            cancellationToken.ThrowIfCancellationRequested();
 
             if (!result.IsSuccess)
             {
@@ -242,43 +332,64 @@
 
             using DotNetStreamReference streamReference = new(stream);
             
-            string localDate = await Js.InvokeAsync<string>("getLocalDate");
+            string localDate = await Js
+                .InvokeAsync<string>("getLocalDate", cancellationToken);
             
             string fileName = $"uoms-{localDate}" +
                               $"-squrlexport+{Guid.NewGuid().ToString("N")[..8]}.csv";
+            
+            cancellationToken.ThrowIfCancellationRequested();
 
             await Js.InvokeVoidAsync(
                 "downloadFileFromStream",
+                cancellationToken,
                 fileName,
                 streamReference);
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Expected cancellation.
+        }
         catch (Exception)
         {
-            _errorMessages = [
-                "An unexpected error occurred while exporting UOMs."
-            ];
+            if (!_disposed)
+            {
+                _errorMessages =
+                [
+                    "An unexpected error occurred while exporting UOMs."
+                ];
+            }
         }
         finally
         {
-            _isExportingToCsv = false;
+            if (!_disposed)
+            {
+                _isExportingToCsv = false;
+            }
         }
     }
     
     private async Task HandleExportUomsAsExcelButtonClick()
     {
-        if (_isExportingToExcel || _isDeleting || _isExportingToCsv)
+        if (_isExportingToExcel || _isDeleting || _isExportingToCsv || _disposed)
         {
             return;
         }
 
         _isExportingToExcel = true;
+        
         _errorMessages = [];
+        
+        CancellationToken cancellationToken = _pageCts.Token;
 
         try
         {
             await using MemoryStream stream = new();
 
-            Result result = await UomService.ExportUomsAsExcelAsync(stream);
+            Result result = await UomService
+                .ExportUomsAsExcelAsync(stream, cancellationToken);
+            
+            cancellationToken.ThrowIfCancellationRequested();
 
             if (!result.IsSuccess)
             {
@@ -290,31 +401,57 @@
 
             using DotNetStreamReference streamReference = new(stream);
             
-            string localDate = await Js.InvokeAsync<string>("getLocalDate");
+            string localDate = await Js
+                .InvokeAsync<string>("getLocalDate", cancellationToken);
             
             string fileName = $"uoms-{localDate}" +
                               $"-squrlexport+{Guid.NewGuid().ToString("N")[..8]}.xlsx";
+            
+            cancellationToken.ThrowIfCancellationRequested();
 
             await Js.InvokeVoidAsync(
                 "downloadFileFromStream",
+                cancellationToken,
                 fileName,
                 streamReference);
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Expected cancellation
+        }
         catch (Exception)
         {
-            _errorMessages = [
-                "An unexpected error occurred while exporting UOMs."
-            ];
+            if (!_disposed)
+            {
+                _errorMessages =
+                [
+                    "An unexpected error occurred while exporting UOMs."
+                ];
+            }
         }
         finally
         {
-            _isExportingToExcel = false;
+            if (!_disposed)
+            {
+                _isExportingToExcel = false;
+            }
         }
     }
     
     public void Dispose()
     {
+        if (_disposed)
+        {
+            return;
+        }        
+        
         _disposed = true;
+        
+        _pageCts.Cancel();
+        _deleteCts?.Cancel();
+        
         _debouncer.Dispose();
+        
+        _pageCts.Dispose();
     }
 }

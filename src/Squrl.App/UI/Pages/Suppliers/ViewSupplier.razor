@@ -1,0 +1,12 @@
+﻿@page "/suppliers/{SupplierId:guid}"
+@inject NavigationManager Navigation
+
+@code {
+    [Parameter]
+    public required Guid SupplierId { get; set; }
+    
+    protected override void OnInitialized()
+    {
+        Navigation.NavigateTo($"/suppliers/{SupplierId}/edit");
+    }
+}

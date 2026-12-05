@@ -13,7 +13,9 @@
 
 <button type="button"
         class="btn btn-primary"
-        @onclick="HandleAddSupplierButtonClick">+ Add Supplier</button>
+        @onclick="HandleAddSupplierButtonClick">
+    + Add Supplier
+</button>
 
 <button type="button"
         class="btn btn-secondary"
@@ -31,7 +33,7 @@
 
 <QuickGrid @ref="_grid"
            TGridItem="GetSupplierDto"
-           ItemsProvider="LoadSuppliers"
+           ItemsProvider="LoadSuppliersAsync"
            Pagination="@_pagination">
     <PropertyColumn Property="s => s.Name" />
     <PropertyColumn Property="s => s.Description" />
@@ -84,7 +86,7 @@
     ConfirmButtonClass="btn-danger"
     IsBusy="@_isDeleting"
     BusyText="Deleting..."
-    OnConfirm="DeleteSupplier"
+    OnConfirm="DeleteSupplierAsync"
     OnCancel="CancelDeleteSupplier"
     OnClose="CancelDeleteSupplier" />
 
@@ -114,8 +116,19 @@
     private bool _disposed;
     
     private IReadOnlyList<string> _errorMessages = [];
+    
+    protected override bool ShouldRender()
+    {
+        if (_suppressNextRender)
+        {
+            _suppressNextRender = false;
+            return false;
+        }
 
-    private async ValueTask<GridItemsProviderResult<GetSupplierDto>> LoadSuppliers(
+        return true;
+    }
+
+    private async ValueTask<GridItemsProviderResult<GetSupplierDto>> LoadSuppliersAsync(
         GridItemsProviderRequest<GetSupplierDto> request)
     {
         using CancellationTokenSource linkedCts = CancellationTokenSource
@@ -154,27 +167,16 @@
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            throw;
+            // Expected cancellation
         }
         catch (Exception)
         {
             _errorMessages = ["An unexpected error occurred while loading suppliers."];
-
-            return GridItemsProviderResult.From(
-                Array.Empty<GetSupplierDto>(),
-                0);
         }
-    }
-    
-    protected override bool ShouldRender()
-    {
-        if (_suppressNextRender)
-        {
-            _suppressNextRender = false;
-            return false;
-        }
-
-        return true;
+        
+        return GridItemsProviderResult.From(
+            Array.Empty<GetSupplierDto>(),
+            0);
     }
     
     private async Task ApplySearchAsync(string search)
@@ -205,6 +207,10 @@
 
     private void HandleAddSupplierButtonClick()
     {
+        // For some reason, this suppresses grid refresh
+        // when calling NavigateTo. Without this, the grid
+        // fetches a new batch of suppliers when navigating
+        // to /suppliers/new.
         _suppressNextRender = true;
         Navigation.NavigateTo("/suppliers/new");
     }
@@ -227,9 +233,9 @@
         _showDeleteConfirmationModal = true;
     }
     
-    private async Task DeleteSupplier()
+    private async Task DeleteSupplierAsync()
     {
-        if (_isDeleting || _disposed)
+        if (_isDeleting || _isExportingToCsv || _isExportingToExcel || _disposed)
         {
             return;
         }
@@ -275,7 +281,7 @@
             {
                 _errorMessages =
                 [
-                    "An unexpected error occurred while deleting the supplier."
+                    "An unexpected error occurred while deleting supplier."
                 ];
             }
         }
@@ -290,7 +296,7 @@
     
     private void CancelDeleteSupplier()
     {
-        if (_isDeleting)
+        if (_isDeleting || _disposed)
         {
             return;
         }
@@ -310,7 +316,7 @@
         _isExportingToCsv = true;
         
         _errorMessages = [];
-        
+
         CancellationToken cancellationToken = _pageCts.Token;
 
         try

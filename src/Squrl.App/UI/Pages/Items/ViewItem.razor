@@ -1,7 +1,12 @@
-﻿@page "/items/{itemId}"
-<h3>ViewItem</h3>
+﻿@page "/items/{ItemId:guid}"
+@inject NavigationManager Navigation
 
 @code {
     [Parameter]
     public required Guid ItemId { get; set; }
+    
+    protected override void OnInitialized()
+    {
+        Navigation.NavigateTo($"/items/{ItemId}/edit");
+    }
 }

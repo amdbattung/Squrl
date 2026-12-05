@@ -1,5 +1,6 @@
 ﻿@page "/items"
-@rendermode InteractiveServer
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@attribute [StreamRendering]
 @implements IDisposable
 @inject IInventoryService InventoryService
 @inject IUomService UomService
@@ -9,20 +10,24 @@
 
 <h1>Items</h1>
 
-<input class="form-control"
-       placeholder="Search item..."
-       value="@_searchInput"
-       @oninput="OnSearchInput" />
+<DebouncedSearch Placeholder="Search suppliers..."
+                 OnSearch="ApplySearchAsync" />
 
-<button class="btn btn-primary" @onclick="HandleAddItemButtonClick">+ Add Item</button>
+<button type="button"
+        class="btn btn-primary"
+        @onclick="HandleAddItemButtonClick">
+    + Add Item
+</button>
 
-<button class="btn btn-secondary"
+<button type="button"
+        class="btn btn-secondary"
         disabled="@(_isExportingToCsv || _isDeleting || _isExportingToExcel)"
         @onclick="HandleExportItemsAsCsvButtonClick">
     @(_isExportingToCsv ? "Downloading..." : "Export As CSV")
 </button>
 
-<button class="btn btn-secondary"
+<button type="button"
+        class="btn btn-secondary"
         disabled="@(_isExportingToExcel || _isDeleting || _isExportingToCsv)"
         @onclick="HandleExportItemsAsExcelButtonClick">
     @(_isExportingToExcel ? "Downloading..." : "Export As Excel")
@@ -53,14 +58,18 @@
         @string.Join(", ", context.Locations ?? Array.Empty<string>())
     </TemplateColumn>
     <TemplateColumn Title="Actions">
-        <button class="btn btn-secondary"
+        <button type="button"
+                class="btn btn-secondary"
                 @onclick="@(() => HandleEditItemButtonClick(context.Id ?? Guid.Empty))">
             Edit
         </button>
-        <button class="btn btn-danger"
-                disabled="@(_isDeleting)"
-                @onclick="@(() => HandleDeleteItemButtonClick(context.Id ?? Guid.Empty))">
-            @(_isDeleting ? "Deleting..." : "Delete")
+        <button type="button"
+                class="btn btn-danger"
+                disabled="@(_isDeleting || _isExportingToCsv || _isExportingToExcel)"
+                @onclick="@(() => HandleDeleteItemButtonClick(
+                              context.Id ?? Guid.Empty,
+                              context.Name ?? string.Empty))">
+            Delete
         </button>
     </TemplateColumn>
 </QuickGrid>
@@ -87,6 +96,20 @@
     </div>
 }
 
+<Modal
+    IsVisible="@_showDeleteConfirmationModal"
+    Title="Delete Item"
+    Message="@($"Are you sure you want to delete '{_itemToDeleteName}'? This action cannot be undone.")"
+    Action="ModalAction.ConfirmCancel"
+    ConfirmText="Delete"
+    CancelText="Cancel"
+    ConfirmButtonClass="btn-danger"
+    IsBusy="@_isDeleting"
+    BusyText="Deleting..."
+    OnConfirm="DeleteItemAsync"
+    OnCancel="CancelDeleteItem"
+    OnClose="CancelDeleteItem" />
+
 @code {
     private QuickGrid<GetItemDto>? _grid;
     
@@ -97,10 +120,17 @@
     
     private readonly Dictionary<Guid, string> _uomCache = new();
     
-    private string _searchInput = string.Empty;
     private string _search = string.Empty;
     
+    private readonly CancellationTokenSource _pageCts = new();
+    private CancellationTokenSource? _deleteCts;
     private readonly Debouncer _debouncer = new();
+    
+    private bool _suppressNextRender;
+    
+    private bool _showDeleteConfirmationModal;
+    private Guid _itemToDeleteId;
+    private string _itemToDeleteName = string.Empty;
     
     private bool _isDeleting;
     private bool _isExportingToCsv;
@@ -108,10 +138,26 @@
     private bool _disposed;
     
     private IReadOnlyList<string> _errorMessages = [];
+    
+    protected override bool ShouldRender()
+    {
+        if (_suppressNextRender)
+        {
+            _suppressNextRender = false;
+            return false;
+        }
+
+        return true;
+    }
 
     private async ValueTask<GridItemsProviderResult<GetItemDto>> LoadItems(
         GridItemsProviderRequest<GetItemDto> request)
     {
+        using CancellationTokenSource linkedCts = CancellationTokenSource
+            .CreateLinkedTokenSource(request.CancellationToken, _pageCts.Token);
+
+        CancellationToken cancellationToken = linkedCts.Token;
+        
         try
         {
             int pageSize = request.Count ?? _pagination.ItemsPerPage;
@@ -122,7 +168,9 @@
                     _search,
                     pageNumber,
                     pageSize,
-                    cancellationToken: request.CancellationToken);
+                    cancellationToken: cancellationToken);
+            
+            cancellationToken.ThrowIfCancellationRequested();
 
             if (!result.IsSuccess || result.Value?.Items is null)
             {
@@ -137,7 +185,8 @@
             {
                 if (!_uomCache.ContainsKey(item.UomId ?? Guid.Empty))
                 {
-                    Result<GetUomDto> uom = await UomService.GetUomByIdAsync(item.UomId ?? Guid.Empty);
+                    Result<GetUomDto> uom = await UomService
+                        .GetUomByIdAsync(item.UomId ?? Guid.Empty, cancellationToken);
 
                     if (uom.IsSuccess)
                     {
@@ -152,120 +201,164 @@
                 result.Value.Items?.ToList() ?? [],
                 result.Value.TotalCount);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            throw;
+            // Expected cancellation
         }
         catch (Exception)
         {
             _errorMessages = ["An unexpected error occurred while loading items."];
-
-            return GridItemsProviderResult.From(
-                Array.Empty<GetItemDto>(),
-                0);
         }
+        
+        return GridItemsProviderResult.From(
+            Array.Empty<GetItemDto>(),
+            0);
     }
     
-    private async Task OnSearchInput(ChangeEventArgs e)
+    private async Task ApplySearchAsync(string search)
     {
-        _searchInput = e.Value?.ToString() ?? string.Empty;
-
-        await _debouncer.DebounceAsync(
-            async cancellationToken =>
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                await ApplyFiltersAsync();
-            },
-            TimeSpan.FromMilliseconds(500));
-    }
-    
-    private async Task ApplyFiltersAsync()
-    {
-        string newSearch = _searchInput.Trim();
-
-        bool searchChanged = !string.Equals(
-            _search,
-            newSearch,
-            StringComparison.Ordinal);
-
-        if (!searchChanged && _grid is null)
+        if (_disposed)
         {
             return;
         }
 
-        _search = newSearch;
+        search = search.Trim();
+
+        if (string.Equals(
+                _search,
+                search,
+                StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _search = search;
         _errorMessages = [];
 
         if (_pagination.CurrentPageIndex != 0)
         {
             await _pagination.SetCurrentPageIndexAsync(0);
         }
-        else if (_grid is not null)
-        {
-            await _grid.RefreshDataAsync();
-        }
     }
 
     private void HandleAddItemButtonClick()
     {
+        _suppressNextRender = true;
         Navigation.NavigateTo("/items/new");
     }
     
     private void HandleEditItemButtonClick(Guid itemId)
     {
+        _suppressNextRender = true;
         Navigation.NavigateTo($"/items/{itemId}/edit");
     }
     
-    private async void HandleDeleteItemButtonClick(Guid itemId)
+    private void HandleDeleteItemButtonClick(Guid itemId, string itemName)
     {
-        if (_isDeleting || _isExportingToCsv || _isExportingToExcel)
+        if (_isDeleting || _isExportingToCsv || _isExportingToExcel || _disposed)
+        {
+            return;
+        }
+
+        _itemToDeleteId = itemId;
+        _itemToDeleteName = itemName;
+        _showDeleteConfirmationModal = true;
+    }
+    
+    private async Task DeleteItemAsync()
+    {
+        if (_isDeleting || _isExportingToCsv || _isExportingToExcel || _disposed)
         {
             return;
         }
 
         _isDeleting = true;
+
         _errorMessages = [];
+        
+        _deleteCts = CancellationTokenSource
+            .CreateLinkedTokenSource(_pageCts.Token);
+        
+        CancellationToken cancellationToken = _deleteCts.Token;
 
         try
         {
-            Result<GetItemDto> result = await InventoryService.DeleteItemAsync(itemId);
+            Result<GetItemDto> result =
+                await InventoryService.DeleteItemAsync(
+                    _itemToDeleteId,
+                    cancellationToken);
+            
+            cancellationToken.ThrowIfCancellationRequested();
 
             if (!result.IsSuccess)
             {
                 _errorMessages = result.Errors;
                 return;
             }
+
+            _showDeleteConfirmationModal = false;
 
             if (_grid is not null)
             {
                 await _grid.RefreshDataAsync();
             }
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Expected cancellation.
+        }
         catch (Exception)
         {
-            _errorMessages = ["An unexpected error occurred while deleting item."];
+            if (!_disposed)
+            {
+                _errorMessages =
+                [
+                    "An unexpected error occurred while deleting item."
+                ];
+            }
         }
         finally
         {
             _isDeleting = false;
+            
+            _deleteCts.Dispose();
+            _deleteCts = null;
         }
+    }
+    
+    private void CancelDeleteItem()
+    {
+        if (_isDeleting || _disposed)
+        {
+            return;
+        }
+
+        _showDeleteConfirmationModal = false;
+        _itemToDeleteId = Guid.Empty;
+        _itemToDeleteName = string.Empty;
     }
     
     private async Task HandleExportItemsAsCsvButtonClick()
     {
-        if (_isExportingToCsv || _isDeleting || _isExportingToExcel)
+        if (_isExportingToCsv || _isDeleting || _isExportingToExcel || _disposed)
         {
             return;
         }
 
         _isExportingToCsv = true;
+        
         _errorMessages = [];
+        
+        CancellationToken cancellationToken = _pageCts.Token;
 
         try
         {
             await using MemoryStream stream = new();
 
-            Result result = await InventoryService.ExportItemsAsCsvAsync(stream);
+            Result result = await InventoryService
+                .ExportItemsAsCsvAsync(stream, cancellationToken);
+            
+            cancellationToken.ThrowIfCancellationRequested();
 
             if (!result.IsSuccess)
             {
@@ -277,79 +370,125 @@
 
             using DotNetStreamReference streamReference = new(stream);
             
-            string localDate = await Js.InvokeAsync<string>("getLocalDate");
+            string localDate = await Js
+                .InvokeAsync<string>("getLocalDate", cancellationToken);
             
             string fileName = $"items-{localDate}" +
                               $"-squrlexport+{Guid.NewGuid().ToString("N")[..8]}.csv";
+            
+            cancellationToken.ThrowIfCancellationRequested();
 
             await Js.InvokeVoidAsync(
                 "downloadFileFromStream",
+                cancellationToken,
                 fileName,
                 streamReference);
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Expected cancellation.
+        }
         catch (Exception)
         {
-            _errorMessages = [
-                "An unexpected error occurred while exporting suppliers."
-            ];
+            if (!_disposed)
+            {
+                _errorMessages = [
+                    "An unexpected error occurred while exporting items."
+                ];
+            }
         }
         finally
         {
-            _isExportingToCsv = false;
+            if (!_disposed)
+            {
+                _isExportingToCsv = false;
+            }
         }
     }
     
     private async Task HandleExportItemsAsExcelButtonClick()
     {
-        if (_isExportingToExcel || _isDeleting || _isExportingToCsv)
+        if (_isExportingToExcel || _isDeleting || _isExportingToCsv || _disposed)
         {
             return;
         }
 
         _isExportingToExcel = true;
+        
         _errorMessages = [];
+        
+        CancellationToken cancellationToken = _pageCts.Token;
 
         try
         {
             await using MemoryStream stream = new();
-
-            Result result = await InventoryService.ExportItemsAsExcelAsync(stream);
-
+            
+            Result result = await InventoryService
+                .ExportItemsAsExcelAsync(stream, cancellationToken);
+            
+            cancellationToken.ThrowIfCancellationRequested();
+            
             if (!result.IsSuccess)
             {
                 _errorMessages = result.Errors;
                 return;
             }
-
+            
             stream.Position = 0;
-
+            
             using DotNetStreamReference streamReference = new(stream);
             
-            string localDate = await Js.InvokeAsync<string>("getLocalDate");
+            string localDate = await Js
+                .InvokeAsync<string>("getLocalDate", cancellationToken);
             
             string fileName = $"items-{localDate}" +
                               $"-squrlexport+{Guid.NewGuid().ToString("N")[..8]}.xlsx";
+            
+            cancellationToken.ThrowIfCancellationRequested();
 
             await Js.InvokeVoidAsync(
                 "downloadFileFromStream",
+                cancellationToken,
                 fileName,
                 streamReference);
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Expected cancellation.
+        }
         catch (Exception)
         {
-            _errorMessages = [
-                "An unexpected error occurred while exporting items."
-            ];
+            if (_disposed)
+            {
+                _errorMessages =
+                [
+                    "An unexpected error occurred while exporting items."
+                ];
+            }
         }
         finally
         {
-            _isExportingToExcel = false;
+            if (!_disposed)
+            {
+                _isExportingToExcel = false;
+            }
         }
     }
     
     public void Dispose()
     {
+        if (_disposed)
+        {
+            return;
+        }        
+        
         _disposed = true;
+        
+        _pageCts.Cancel();
+        _deleteCts?.Cancel();
+        
         _debouncer.Dispose();
+        
+        _pageCts.Dispose();
     }
 }

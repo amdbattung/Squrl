@@ -1,31 +1,43 @@
 ﻿@page "/uoms/{UomId:guid}/edit"
-@rendermode InteractiveServer
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
 @attribute [StreamRendering]
-@inject NavigationManager Navigation
+@implements IAsyncDisposable
 @inject IUomService UomService
+@inject NavigationManager Navigation
+@inject UnsavedChanges UnsavedChanges
 
 <h1>Edit Unit of Measure</h1>
 
-@if (Uom is not null)
+@if (_uom is not null)
 {
-    <EditForm Model="Uom" OnValidSubmit="HandleSubmit" FormName="EditUomForm">
+    <EditForm Model="_uom" OnValidSubmit="HandleSubmit" FormName="EditUomForm">
         <FluentValidator />
         <div>
-            <label>Name</label>
-            <InputText @bind-Value="Uom.Name" />
-            <ValidationMessage For="@(() => Uom.Name)" />
+            <label for="input_name">Name</label>
+            <InputText @bind-Value="_uom.Name"
+                       @bind-Value:after="OnFormChanged"
+                       id="input_name" />
+            <ValidationMessage For="@(() => _uom.Name)" />
         </div>
         <div>
-            <label>Code</label>
-            <InputText @bind-Value="Uom.Code" />
-            <ValidationMessage For="@(() => Uom.Code)" />
+            <label for="input_code">Code</label>
+            <InputText @bind-Value="_uom.Code"
+                       @bind-Value:after="OnFormChanged" 
+                       id="input_code" />
+            <ValidationMessage For="@(() => _uom.Code)" />
         </div>
         <div>
-            <label>Description</label>
-            <InputText @bind-Value="Uom.Description" />
-            <ValidationMessage For="@(() => Uom.Description)" />
+            <label for="input_desc">Description</label>
+            <InputText @bind-Value="_uom.Description"
+                       @bind-Value:after="OnFormChanged" 
+                       id="input_desc" />
+            <ValidationMessage For="@(() => _uom.Description)" />
         </div>
-        <button type="submit">Submit</button>
+        <button type="submit"
+                class="btn btn-primary"
+                disabled="@(_isSubmitting || !_hasUnsavedChanges)">
+            @(_isSubmitting ? "Submitting..." : "Submit")
+        </button>
     </EditForm>
     
     @if (!string.IsNullOrEmpty(_successMessage))
@@ -40,50 +52,216 @@ else
     <p>Loading...</p>
 }
 
+@if (_errorMessages.Count > 0)
+{
+    <div class="alert alert-danger mt-3" role="alert">
+        <ul class="mb-0">
+            @foreach (string error in _errorMessages)
+            {
+                <li>@error</li>
+            }
+        </ul>
+    </div>
+}
+
+<NavigationLock OnBeforeInternalNavigation="OnBeforeInternalNavigation" />
+
 @code {
+    private UpdateUomDto? _uom;
+    
+    private UpdateUomDto? _originalUom;
+    
+    private readonly CancellationTokenSource _pageCts = new();
+    
+    private bool _hasUnsavedChanges;
+    
+    private bool _isSubmitting;
+    private bool _disposed;
+    
     private string? _successMessage;
+    private IReadOnlyList<string> _errorMessages = [];
     
     [Parameter]
     public required Guid UomId { get; set; }
     
-    [PersistentState]
-    public UpdateUomDto? Uom { get; set; }
-    
     protected override async Task OnInitializedAsync()
     {
-        if (Uom is null)
+        if (_disposed)
         {
-            GetUomDto? uomResult = (await UomService.GetUomByIdAsync(UomId)).Value;
+            return;
+        }
+        
+        CancellationToken cancellationToken = _pageCts.Token;
+
+        try
+        {
+            Result<GetUomDto> uomResult = await UomService
+                .GetUomByIdAsync(UomId, cancellationToken);
             
-            if (uomResult is null)
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (!uomResult.IsSuccess || uomResult.Value is null)
             {
                 Navigation.NotFound();
                 return;
             }
 
-            Uom = new()
+            _uom = new()
             {
-                Name = uomResult.Name,
-                Code = uomResult.Code,
-                Description = uomResult.Description
+                Name = uomResult.Value.Name,
+                Code =  uomResult.Value.Code,
+                Description = uomResult.Value.Description
             };
+            
+            _originalUom = new()
+            {
+                Name = _uom.Name,
+                Code =  _uom.Code,
+                Description = _uom.Description
+            };
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Expected cancellation
+        }
+        catch (Exception)
+        {
+            if (!_disposed)
+            {
+                Navigation.NotFound();
+            }
         }
     }
     
     private async Task HandleSubmit()
     {
-        if (Uom is not null)
+        if (_isSubmitting || !_hasUnsavedChanges || _disposed)
         {
-            Result<GetUomDto> result = await UomService.UpdateUomAsync(UomId, Uom);
+            return;
+        }
+
+        if (_uom is null)
+        {
+            return;
+        }
+        
+        _isSubmitting = true;
+        
+        _successMessage = null;
+        _errorMessages = [];
+            
+        CancellationToken cancellationToken = _pageCts.Token;
+
+        try
+        {
+            await UnsavedChanges.SetDirtyAsync(true);
+            
+            Result<GetUomDto> result = await UomService
+                .UpdateUomAsync(UomId, _uom, cancellationToken);
+            
+            cancellationToken.ThrowIfCancellationRequested();
 
             if (result.IsSuccess)
             {
+                _hasUnsavedChanges = false;
+                
+                await UnsavedChanges.SetDirtyAsync(false);
+                
+                _originalUom?.Name = _uom.Name;
+                _originalUom?.Code = _uom.Code;
+                _originalUom?.Description = _uom.Description;
+                
                 _successMessage = $"UOM {result.Value?.Name} successfully updated";
             }
             else
             {
-                _successMessage = null;
+                _errorMessages = result.Errors;
             }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Expected cancellation
+        }
+        catch (Exception)
+        {
+            if (!_disposed)
+            {
+                _errorMessages =
+                [
+                    "An unexpected error occurred while updating UOM."
+                ];
+            }
+        }
+        finally
+        {
+            if (!_disposed)
+            {
+                _isSubmitting = false;
+                
+                await UnsavedChanges.SetDirtyAsync(
+                    _hasUnsavedChanges
+                );
+            }
+        }
+    }
+    
+    private async Task OnFormChanged()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+        
+        _hasUnsavedChanges =
+            NormalizeString.Normalize(_uom?.Name) !=
+            NormalizeString.Normalize(_originalUom?.Name) ||
+            NormalizeString.Normalize(_uom?.Code) !=
+            NormalizeString.Normalize(_originalUom?.Code) ||
+            NormalizeString.Normalize(_uom?.Description) !=
+            NormalizeString.Normalize(_originalUom?.Description);
+        
+        await UnsavedChanges.SetDirtyAsync(_hasUnsavedChanges || _isSubmitting
+        );
+    }
+    
+    private async Task OnBeforeInternalNavigation(LocationChangingContext context)
+    {
+        if (_disposed || !await UnsavedChanges.IsDirtyAsync())
+        {
+            return;
+        }
+
+        bool confirmed =
+            await UnsavedChanges.ConfirmNavigationAsync();
+
+        if (!confirmed)
+        {
+            context.PreventNavigation();
+            return;
+        }
+
+        await UnsavedChanges.SetDirtyAsync(false);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+
+        _pageCts.Cancel();
+        _pageCts.Dispose();
+
+        try
+        {
+            await UnsavedChanges.SetDirtyAsync(false);
+        }
+        catch (JSDisconnectedException)
+        {
+            // The Blazor Server circuit has disconnected.
         }
     }
 }
