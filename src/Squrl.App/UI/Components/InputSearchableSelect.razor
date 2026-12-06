@@ -8,6 +8,7 @@
     <div class="searchable-select-input-wrapper">
         
         <input @ref="_input"
+               id="@Id"
                class="form-control sis-input"
                value="@_searchText"
                placeholder="@Placeholder"
@@ -127,6 +128,9 @@
     
     private bool _jsInitialized;
     private bool _disposed;
+    
+    [Parameter]
+    public string? Id { get; set; }
 
     [Parameter]
     public TValue? Value { get; set; }
@@ -392,7 +396,7 @@
         }
         catch (Exception)
         {
-            // Ignored
+            // Ignore.
         }
         finally
         {

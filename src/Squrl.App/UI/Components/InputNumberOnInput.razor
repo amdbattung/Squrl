@@ -1,0 +1,15 @@
+﻿@typeparam TValue
+@inherits InputNumber<TValue>
+
+<input @attributes="AdditionalAttributes"
+       type="number"
+       class="@CssClass"
+       value="@CurrentValueAsString"
+       @oninput="OnInput" />
+
+@code {
+    private void OnInput(ChangeEventArgs e)
+    {
+        CurrentValueAsString = e.Value?.ToString();
+    }
+}

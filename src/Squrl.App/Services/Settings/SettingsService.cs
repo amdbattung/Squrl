@@ -50,7 +50,7 @@ public sealed class SettingsService : ISettingsService
         }
         catch (Exception)
         {
-            // Ignore
+            // Ignore.
         }
     }
 
@@ -103,7 +103,7 @@ public sealed class SettingsService : ISettingsService
             }
             catch (Exception )
             {
-                // Ignore
+                // Ignore.
             }
         }
         finally

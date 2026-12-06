@@ -1,4 +1,5 @@
-﻿using Squrl.App.Services.Settings;
+﻿using System.Globalization;
+using Squrl.App.Services.Settings;
 
 namespace Squrl.App.Infrastructure.DecimalFormatter;
 
@@ -27,7 +28,7 @@ public class DecimalFormatter : IDecimalFormatter
             ? "#,##0." + new string('#', precision)
             : "#,##0";
 
-        return value.ToString(format);
+        return value.ToString(format, CultureInfo.InvariantCulture);
     }
     
     public string FormatQuantity(decimal? value)
@@ -51,7 +52,7 @@ public class DecimalFormatter : IDecimalFormatter
             ? "#,##0." + new string('#', precision)
             : "#,##0";
 
-        return roundedValue.ToString(format);
+        return roundedValue.ToString(format, CultureInfo.InvariantCulture);
     }
 
     public string FormatCurrency(decimal value)
@@ -70,7 +71,9 @@ public class DecimalFormatter : IDecimalFormatter
     {
         decimal rounded = Math.Round(value, 6, MidpointRounding.AwayFromZero);
 
-        return rounded.ToString("#,##0.############################");
+        return rounded.ToString(
+            "#,##0.############################",
+            CultureInfo.InvariantCulture);
     }
 
     public string RemoveTrailingZeros(decimal? value)
@@ -82,6 +85,8 @@ public class DecimalFormatter : IDecimalFormatter
 
         decimal rounded = Math.Round(value.Value, 6, MidpointRounding.AwayFromZero);
 
-        return rounded.ToString("#,##0.############################");
+        return rounded.ToString(
+            "#,##0.############################",
+            CultureInfo.InvariantCulture);
     }
 }

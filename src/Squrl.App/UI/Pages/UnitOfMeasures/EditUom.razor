@@ -10,26 +10,26 @@
 
 @if (_uom is not null)
 {
-    <EditForm Model="_uom" OnValidSubmit="HandleSubmit" FormName="EditUomForm">
+    <EditForm Model="_uom" OnValidSubmit="HandleSubmitAsync" FormName="EditUomForm">
         <FluentValidator />
         <div>
             <label for="input_name">Name</label>
             <InputText @bind-Value="_uom.Name"
-                       @bind-Value:after="OnFormChanged"
+                       @bind-Value:after="OnFormChangedAsync"
                        id="input_name" />
             <ValidationMessage For="@(() => _uom.Name)" />
         </div>
         <div>
             <label for="input_code">Code</label>
             <InputText @bind-Value="_uom.Code"
-                       @bind-Value:after="OnFormChanged" 
+                       @bind-Value:after="OnFormChangedAsync" 
                        id="input_code" />
             <ValidationMessage For="@(() => _uom.Code)" />
         </div>
         <div>
             <label for="input_desc">Description</label>
             <InputText @bind-Value="_uom.Description"
-                       @bind-Value:after="OnFormChanged" 
+                       @bind-Value:after="OnFormChangedAsync" 
                        id="input_desc" />
             <ValidationMessage For="@(() => _uom.Description)" />
         </div>
@@ -38,6 +38,7 @@
                 disabled="@(_isSubmitting || !_hasUnsavedChanges)">
             @(_isSubmitting ? "Submitting..." : "Submit")
         </button>
+        <ValidationSummary />
     </EditForm>
     
     @if (!string.IsNullOrEmpty(_successMessage))
@@ -64,7 +65,7 @@ else
     </div>
 }
 
-<NavigationLock OnBeforeInternalNavigation="OnBeforeInternalNavigation" />
+<NavigationLock OnBeforeInternalNavigation="OnBeforeInternalNavigationAsync" />
 
 @code {
     private UpdateUomDto? _uom;
@@ -95,12 +96,12 @@ else
 
         try
         {
-            Result<GetUomDto> uomResult = await UomService
+            Result<GetUomDto> result = await UomService
                 .GetUomByIdAsync(UomId, cancellationToken);
             
             cancellationToken.ThrowIfCancellationRequested();
 
-            if (!uomResult.IsSuccess || uomResult.Value is null)
+            if (!result.IsSuccess || result.Value is null)
             {
                 Navigation.NotFound();
                 return;
@@ -108,9 +109,9 @@ else
 
             _uom = new()
             {
-                Name = uomResult.Value.Name,
-                Code =  uomResult.Value.Code,
-                Description = uomResult.Value.Description
+                Name = result.Value.Name,
+                Code =  result.Value.Code,
+                Description = result.Value.Description
             };
             
             _originalUom = new()
@@ -122,7 +123,7 @@ else
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            // Expected cancellation
+            // Expected cancellation.
         }
         catch (Exception)
         {
@@ -133,7 +134,7 @@ else
         }
     }
     
-    private async Task HandleSubmit()
+    private async Task HandleSubmitAsync()
     {
         if (_isSubmitting || !_hasUnsavedChanges || _disposed)
         {
@@ -171,7 +172,7 @@ else
                 _originalUom?.Code = _uom.Code;
                 _originalUom?.Description = _uom.Description;
                 
-                _successMessage = $"UOM {result.Value?.Name} successfully updated";
+                _successMessage = $"UOM {result.Value?.Name} successfully updated.";
             }
             else
             {
@@ -180,7 +181,7 @@ else
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            // Expected cancellation
+            // Expected cancellation.
         }
         catch (Exception)
         {
@@ -205,7 +206,7 @@ else
         }
     }
     
-    private async Task OnFormChanged()
+    private async Task OnFormChangedAsync()
     {
         if (_disposed)
         {
@@ -213,18 +214,18 @@ else
         }
         
         _hasUnsavedChanges =
-            NormalizeString.Normalize(_uom?.Name) !=
-            NormalizeString.Normalize(_originalUom?.Name) ||
-            NormalizeString.Normalize(_uom?.Code) !=
-            NormalizeString.Normalize(_originalUom?.Code) ||
-            NormalizeString.Normalize(_uom?.Description) !=
-            NormalizeString.Normalize(_originalUom?.Description);
+            Normalize.String(_uom?.Name) !=
+            Normalize.String(_originalUom?.Name) ||
+            Normalize.String(_uom?.Code) !=
+            Normalize.String(_originalUom?.Code) ||
+            Normalize.String(_uom?.Description) !=
+            Normalize.String(_originalUom?.Description);
         
         await UnsavedChanges.SetDirtyAsync(_hasUnsavedChanges || _isSubmitting
         );
     }
     
-    private async Task OnBeforeInternalNavigation(LocationChangingContext context)
+    private async Task OnBeforeInternalNavigationAsync(LocationChangingContext context)
     {
         if (_disposed || !await UnsavedChanges.IsDirtyAsync())
         {
@@ -262,6 +263,10 @@ else
         catch (JSDisconnectedException)
         {
             // The Blazor Server circuit has disconnected.
+        }
+        catch (InvalidOperationException)
+        {
+            // JavaScript interop is unavailable during static rendering.
         }
     }
 }

@@ -1,32 +1,39 @@
 ﻿@page "/items/{ItemId:guid}/edit"
-@rendermode InteractiveServer
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
 @attribute [StreamRendering]
-@inject NavigationManager Navigation
+@implements IAsyncDisposable
 @inject IInventoryService InventoryService
 @inject IUomService UomService
+@inject ISettingsService SettingsService
+@inject NavigationManager Navigation
+@inject UnsavedChanges UnsavedChanges
 @inject IJSRuntime Js
 
 <h1>Edit Item</h1>
 
-@if (Item is not null)
+@if (_item is not null)
 {
-    <EditForm Model="Item" OnValidSubmit="HandleSubmit" FormName="AddItemForm">
+    <EditForm Model="_item" OnValidSubmit="HandleSubmitAsync" FormName="EditItemForm">
         <FluentValidator />
         <div>
-            <label>Name</label>
-            <InputText @bind-Value="Item.Name" />
-            <ValidationMessage For="@(() => Item.Name)" />
+            <label for="input_name">Name</label>
+            <InputTextOnInput @bind-Value="_item.Name"
+                              @bind-Value:after="OnFormChangedAsync"
+                              id="input_name" />
+            <ValidationMessage For="@(() => _item.Name)" />
         </div>
         <div>
-            <label>Description</label>
-            <InputText @bind-Value="Item.Description" />
-            <ValidationMessage For="@(() => Item.Description)" />
+            <label for="input_desc">Description</label>
+            <InputTextOnInput @bind-Value="_item.Description"
+                              @bind-Value:after="OnFormChangedAsync" 
+                              id="input_desc" />
+            <ValidationMessage For="@(() => _item.Description)" />
         </div>
         <div>
-            <label>Item Photo</label>
+            <label for="input_photo">Item Photo</label>
             <InputFile
-                id="itemPhoto"
-                OnChange="@OnPhotoSelected"
+                id="input_photo"
+                OnChange="@OnPhotoSelectedAsync"
                 accept="image/jpeg,image/png,image/webp"
                 class="form-control" />
         </div>
@@ -46,54 +53,68 @@
             <label>UOM</label>
         
             <InputSearchableSelect
+                Id="input_uom"
                 TItem="GetUomDto"
                 TValue="Guid?"
-                @bind-Value="Item.UomId"
+                @bind-Value="_item.UomId"
                 InitialValueText="@_initialUomText"
                 Placeholder="Select a UOM"
                 NullText="Select a UOM"
                 AllowNull="true"
                 PageSize="10"
-                LoadItems="LoadUoms"
+                LoadItems="LoadUomsAsync"
                 GetValue="@(uom => uom.Id)"
-                GetText="@(uom => $"{uom.Name} ({uom.Code})")" />
+                GetText="@(uom => $"{uom.Name} ({uom.Code})")"
+                @bind-Value:after="OnFormChangedAsync" />
 
-            <ValidationMessage For="@(() => Item.UomId)" />
+            <ValidationMessage For="@(() => _item.UomId)" />
         </div>
         <div>
-            <label>List Price</label>
-            <InputNumber @bind-Value="Item.ListPrice" />
-            <ValidationMessage For="@(() => Item.ListPrice)" />
+            <label for="input_list_price">List Price</label>
+            <InputNumberOnInput @bind-Value="_item.ListPrice"
+                                @bind-Value:after="OnFormChangedAsync"
+                                id="input_list_price" />
+            <ValidationMessage For="@(() => _item.ListPrice)" />
         </div>
         <div>
-            <label>Retail Price</label>
-            <InputNumber @bind-Value="Item.RetailPrice" />
-            <ValidationMessage For="@(() => Item.RetailPrice)" />
+            <label for="input_retail_price">Retail Price</label>
+            <InputNumberOnInput @bind-Value="_item.RetailPrice"
+                                @bind-Value:after="OnFormChangedAsync"
+                                id="input_retail_price" />
+            <ValidationMessage For="@(() => _item.RetailPrice)" />
         </div>
         <div>
-            <label>Cost Price</label>
-            <InputNumber @bind-Value="Item.CostPrice" />
-            <ValidationMessage For="@(() => Item.CostPrice)" />
+            <label for="input_cost_price">Cost Price</label>
+            <InputNumberOnInput @bind-Value="_item.CostPrice"
+                                @bind-Value:after="OnFormChangedAsync"
+                                id="input_cost_price" />
+            <ValidationMessage For="@(() => _item.CostPrice)" />
         </div>
         <div>
-            <label>Low Stock Alert On Or Below</label>
-            <InputNumber @bind-Value="Item.LowQuantityAlertThreshold" />
-            <ValidationMessage For="@(() => Item.LowQuantityAlertThreshold)" />
+            <label for="input_threshold">Low Stock Alert On Or Below</label>
+            <InputNumberOnInput @bind-Value="_item.LowQuantityAlertThreshold"
+                                @bind-Value:after="OnFormChangedAsync"
+                                id="input_threshold" />
+            <ValidationMessage For="@(() => _item.LowQuantityAlertThreshold)" />
         </div>
         
         <hr />
 
         <h2>Locations</h2>
 
-        @for (int i = 0; i < Item.Locations?.Count; i++)
+        @for (int i = 0; i < _item.Locations?.Count; i++)
         {
             int index = i;
 
             <div class="item-location" @key="index">
                 <div>
-                    <label hidden>Location @(index + 1)</label>
-                    <InputText @bind-Value="Item.Locations[index]"/>
-                    <ValidationMessage For="@(() => Item.Locations[index])" />
+                    <label for="@($"input_location_{index}")" hidden>
+                        Location @(index + 1)
+                    </label>
+                    <InputTextOnInput @bind-Value="_item.Locations[index]"
+                                      @bind-Value:after="OnFormChangedAsync"
+                                      id="@($"input_location_{index}")" />
+                    <ValidationMessage For="@(() => _item.Locations[index])" />
                 </div>
 
                 <button type="button" @onclick="() => RemoveLocation(index)">
@@ -102,11 +123,18 @@
             </div>
         }
 
-        <button type="button" @onclick="AddLocation">
-            +
-        </button>
+        <div>
+            <button type="button" @onclick="AddLocation">
+                +
+            </button>
+        </div>
         
-        <button type="submit">Submit</button>
+        <button type="submit"
+                class="btn btn-primary"
+                disabled="@(_isSubmitting || !_hasUnsavedChanges)">
+            @(_isSubmitting ? "Submitting..." : "Submit")
+        </button>
+        <ValidationSummary />
     </EditForm>
     
     @if (!string.IsNullOrEmpty(_successMessage))
@@ -121,102 +149,196 @@ else
     <p>Loading...</p>
 }
 
+@if (_errorMessages.Count > 0)
+{
+    <div class="alert alert-danger mt-3" role="alert">
+        <ul class="mb-0">
+            @foreach (string error in _errorMessages)
+            {
+                <li>@error</li>
+            }
+        </ul>
+    </div>
+}
+
+<NavigationLock OnBeforeInternalNavigation="OnBeforeInternalNavigationAsync" />
+
 @code {
+    private UpdateItemDto? _item;
+    
+    private UpdateItemDto? _originalItem;
+    
+    private readonly CancellationTokenSource _pageCts = new();
+    
     private byte[]? _processedPhoto;
-    private string? _initialUomText;
     private string? _photoPreviewUrl;
+    
+    private string? _initialUomText;
+    
+    private bool _hasUnsavedChanges;
+    
+    private bool _isSubmitting;
+    private bool _disposed;
+    
     private string? _successMessage;
+    private IReadOnlyList<string> _errorMessages = [];
     private string? _photoError;
     
     [Parameter]
     public required Guid ItemId { get; set; }
     
-    [PersistentState]
-    public UpdateItemDto? Item { get; set; }
-    
     protected override async Task OnInitializedAsync()
     {
-        if (Item is null)
+        if (_disposed)
         {
-            GetItemDto? itemResult = (await InventoryService.GetItemByIdAsync(ItemId)).Value;
+            return;
+        }
+        
+        CancellationToken cancellationToken = _pageCts.Token;
+
+        try
+        {
+            Result<GetItemDto> result = await InventoryService
+                .GetItemByIdAsync(ItemId, cancellationToken);
             
-            if (itemResult is null)
+            if (!result.IsSuccess || result.Value is null)
             {
                 Navigation.NotFound();
                 return;
             }
             
-            Item = new()
+            _item = new()
             {
-                Name = itemResult.Name,
-                UomId = itemResult.UomId,
-                Description = itemResult.Description,
-                ListPrice = itemResult.ListPrice,
-                RetailPrice = itemResult.RetailPrice,
-                CostPrice = itemResult.CostPrice,
-                Quantity = itemResult.Quantity,
-                LowQuantityAlertThreshold = itemResult.LowQuantityAlertThreshold,
-                Locations = itemResult.Locations?.ToList()
+                Name = result.Value.Name,
+                UomId = result.Value.UomId,
+                Description = result.Value.Description,
+                ListPrice = result.Value.ListPrice,
+                RetailPrice = result.Value.RetailPrice,
+                CostPrice = result.Value.CostPrice,
+                Quantity = result.Value.Quantity != null
+                    ? Math.Round(
+                        result.Value.Quantity.Value,
+                        SettingsService.Current.ItemQuantityPrecision,
+                        MidpointRounding.AwayFromZero)
+                    : null,
+                LowQuantityAlertThreshold = result.Value.LowQuantityAlertThreshold,
+                Locations = result.Value.Locations?.ToList()
+            };
+            
+            _originalItem = new()
+            {
+                Name = _item.Name,
+                UomId = _item.UomId,
+                Description = _item.Description,
+                ListPrice = _item.ListPrice,
+                RetailPrice = _item.RetailPrice,
+                CostPrice = _item.CostPrice,
+                LowQuantityAlertThreshold = _item.LowQuantityAlertThreshold,
+                Locations = _item.Locations?.ToList()
             };
 
-            GetUomDto? uom = (await UomService.GetUomByIdAsync(itemResult.UomId ?? Guid.Empty)).Value;
+            GetUomDto? uom = (await UomService
+                .GetUomByIdAsync(result.Value.UomId ?? Guid.Empty, cancellationToken)).Value;
             if (uom is not null)
             {
                 _initialUomText = $"{uom.Name} ({uom.Code})";
             }
 
-            if (!string.IsNullOrWhiteSpace(itemResult.Image))
+            if (!string.IsNullOrWhiteSpace(result.Value.Image))
             {
-                _photoPreviewUrl = $"/api/images/{itemResult.Image}";
+                _photoPreviewUrl = $"/api/images/{result.Value.Image}";
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Expected cancellation.
+        }
+        catch (Exception)
+        {
+            if (!_disposed)
+            {
+                Navigation.NotFound();
             }
         }
     }
     
     private async Task<InputSearchableSelect<GetUomDto, Guid?>.PagedResult<GetUomDto>>
-        LoadUoms(
+        LoadUomsAsync(
             string? search,
             int pageNumber,
             int pageSize,
             CancellationToken cancellationToken)
     {
-        Result<GetManyUomsDto> result =
-            await UomService.GetManyUomsAsync(
-                search,
-                pageNumber,
-                pageSize,
-                cancellationToken: cancellationToken);
+        using CancellationTokenSource linkedCts = CancellationTokenSource
+            .CreateLinkedTokenSource(cancellationToken, _pageCts.Token);
+        
+        CancellationToken ct = linkedCts.Token;
 
-        if (!result.IsSuccess || result.Value?.Uoms is null)
+        try
         {
+            Result<GetManyUomsDto> result =
+                await UomService.GetManyUomsAsync(
+                    search,
+                    pageNumber,
+                    pageSize,
+                    cancellationToken: ct);
+            
+            cancellationToken.ThrowIfCancellationRequested();
+            
+            if (!result.IsSuccess || result.Value?.Uoms is null)
+            {
+                return new()
+                {
+                    Items = [],
+                    HasMore = false
+                };
+            }
+
+            GetManyUomsDto uoms = result.Value;
+
+            bool hasMore = uoms.PageNumber * uoms.PageSize < uoms.TotalCount;
+
             return new()
             {
-                Items = [],
-                HasMore = false
+                Items = uoms.Uoms ?? [],
+                HasMore = hasMore
             };
         }
-
-        GetManyUomsDto payload = result.Value;
-
-        bool hasMore = payload.PageNumber * payload.PageSize < payload.TotalCount;
-
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Expected cancellation.
+        }
+        catch (Exception)
+        {
+            // Ignore.
+        }
+        
         return new()
         {
-            Items = payload.Uoms ?? [],
-            HasMore = hasMore
+            Items = [],
+            HasMore = false
         };
     }
     
-    private async Task OnPhotoSelected(InputFileChangeEventArgs e)
+    private async Task OnPhotoSelectedAsync(InputFileChangeEventArgs e)
     {
+        if (_disposed)
+        {
+            return;
+        }
+        
         _photoError = null;
         _photoPreviewUrl = null;
         _processedPhoto = null;
+        
+        CancellationToken cancellationToken = _pageCts.Token;
 
         try
         {
             BrowserImageResult? result = await Js.InvokeAsync<BrowserImageResult?>(
                 "productImage.process",
-                "itemPhoto",
+                cancellationToken,
+                "input_photo",
                 800,
                 0.85);
 
@@ -229,52 +351,215 @@ else
             _processedPhoto = result.Bytes;
 
             _photoPreviewUrl = $"data:{result.MimeType};base64,{Convert.ToBase64String(result.Bytes)}";
+            
+            await OnFormChangedAsync();
         }
-        catch (JSException ex)
+        catch (JSException)
         {
-            _photoError = "Something went wrong while processing the image.";
-            _processedPhoto = null;
-            _photoPreviewUrl = null;
+            if (!_disposed)
+            {
+                _photoError = "Something went wrong while processing the image.";
+                _processedPhoto = null;
+                _photoPreviewUrl = null;
+            }
         }
         catch (Exception)
         {
-            _photoError = "Something went wrong while processing the image.";
-            _processedPhoto = null;
-            _photoPreviewUrl = null;
+            if (!_disposed)
+            {
+                _photoError = "Something went wrong while processing the image.";
+                _processedPhoto = null;
+                _photoPreviewUrl = null;
+            }
         }
     }
     
     private void AddLocation()
     {
-        Item?.Locations?.Add(string.Empty);
+        _item?.Locations?.Add(string.Empty);
+        _ = OnFormChangedAsync();
     }
 
     private void RemoveLocation(int index)
     {
-        if (index >= 0 && index < Item?.Locations?.Count)
+        if (index >= 0 && index < _item?.Locations?.Count)
         {
-            Item.Locations.RemoveAt(index);
+            _item.Locations.RemoveAt(index);
+            _ = OnFormChangedAsync();
         }
     }
     
-    private async Task HandleSubmit()
+    private async Task HandleSubmitAsync()
     {
-        if (Item is not null)
+        if (_isSubmitting || !_hasUnsavedChanges || _disposed)
         {
+            return;
+        }
+        
+        if (_item is null)
+        {
+            return;
+        }
+        
+        _isSubmitting = true;
+        
+        _successMessage = null;
+        _errorMessages = [];
+            
+        CancellationToken cancellationToken = _pageCts.Token;
+
+        try
+        {
+            await UnsavedChanges.SetDirtyAsync(true);
+
+            cancellationToken.ThrowIfCancellationRequested();
+
             await using MemoryStream? photoStream = _processedPhoto is not null
                 ? new MemoryStream(_processedPhoto, writable: false)
                 : null;
-            
-            Result<GetItemDto> result = await InventoryService.UpdateItemAsync(ItemId, Item, photoStream);
+
+            Result<GetItemDto> result = await InventoryService
+                .UpdateItemAsync(ItemId, _item, photoStream, cancellationToken);
+
+            cancellationToken.ThrowIfCancellationRequested();
 
             if (result.IsSuccess)
             {
+                _hasUnsavedChanges = false;
+
+                await UnsavedChanges.SetDirtyAsync(false);
+
+                _originalItem?.Name = _item.Name;
+                _originalItem?.UomId = _item.UomId;
+                _originalItem?.Description = _item.Description;
+                _originalItem?.ListPrice = _item.ListPrice;
+                _originalItem?.RetailPrice = _item.RetailPrice;
+                _originalItem?.CostPrice = _item.CostPrice;
+                _originalItem?.LowQuantityAlertThreshold =
+                    _item.LowQuantityAlertThreshold;
+                _originalItem?.Locations =
+                    _item.Locations?.ToList();
+
+                _processedPhoto = null;
+
                 _successMessage = $"Item {result.Value?.Name} successfully updated";
             }
             else
             {
-                _successMessage = null;
+                _errorMessages = result.Errors;
             }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Expected cancellation.
+        }
+        catch (Exception e)
+        {
+            if (!_disposed)
+            {
+                _errorMessages =
+                [
+                    "An unexpected error occurred while updating supplier."
+                ];
+            }
+        }
+        finally
+        {
+            if (!_disposed)
+            {
+                _isSubmitting = false;
+                
+                await UnsavedChanges.SetDirtyAsync(
+                    _hasUnsavedChanges
+                );
+            }
+        }
+    }
+    
+    private async Task OnFormChangedAsync()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _hasUnsavedChanges =
+
+            Normalize.String(_item?.Name) !=
+            Normalize.String(_originalItem?.Name) ||
+
+            Normalize.String(_item?.Description) !=
+            Normalize.String(_originalItem?.Description) ||
+
+            _processedPhoto != null ||
+
+            Normalize.Guid(_item?.UomId) !=
+            Normalize.Guid(_originalItem?.UomId) ||
+
+            _item?.ListPrice !=
+            _originalItem?.ListPrice ||
+
+            _item?.RetailPrice !=
+            _originalItem?.RetailPrice ||
+
+            _item?.CostPrice !=
+            _originalItem?.CostPrice ||
+
+            _item?.LowQuantityAlertThreshold !=
+            _originalItem?.LowQuantityAlertThreshold ||
+
+            !(_item?.Locations ?? Enumerable.Empty<string>())
+                .OrderBy(x => x, StringComparer.Ordinal)
+                .SequenceEqual(
+                    (_originalItem?.Locations ?? Enumerable.Empty<string>())
+                    .OrderBy(x => x, StringComparer.Ordinal));
+        
+        await UnsavedChanges.SetDirtyAsync(_hasUnsavedChanges || _isSubmitting
+        );
+    }
+    
+    private async Task OnBeforeInternalNavigationAsync(LocationChangingContext context)
+    {
+        if (_disposed || !await UnsavedChanges.IsDirtyAsync())
+        {
+            return;
+        }
+
+        bool confirmed =
+            await UnsavedChanges.ConfirmNavigationAsync();
+
+        if (!confirmed)
+        {
+            context.PreventNavigation();
+            return;
+        }
+
+        await UnsavedChanges.SetDirtyAsync(false);
+    }
+    
+    public async ValueTask DisposeAsync()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+
+        _pageCts.Cancel();
+        _pageCts.Dispose();
+
+        try
+        {
+            await UnsavedChanges.SetDirtyAsync(false);
+        }
+        catch (JSDisconnectedException)
+        {
+            // The Blazor Server circuit has disconnected.
+        }
+        catch (InvalidOperationException)
+        {
+            // JavaScript interop is unavailable during static rendering.
         }
     }
     

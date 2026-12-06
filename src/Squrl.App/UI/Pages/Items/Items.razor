@@ -22,20 +22,20 @@
 <button type="button"
         class="btn btn-secondary"
         disabled="@(_isExportingToCsv || _isDeleting || _isExportingToExcel)"
-        @onclick="HandleExportItemsAsCsvButtonClick">
+        @onclick="HandleExportItemsAsCsvButtonClickAsync">
     @(_isExportingToCsv ? "Downloading..." : "Export As CSV")
 </button>
 
 <button type="button"
         class="btn btn-secondary"
         disabled="@(_isExportingToExcel || _isDeleting || _isExportingToCsv)"
-        @onclick="HandleExportItemsAsExcelButtonClick">
+        @onclick="HandleExportItemsAsExcelButtonClickAsync">
     @(_isExportingToExcel ? "Downloading..." : "Export As Excel")
 </button>
 
 <QuickGrid @ref="_grid"
            TGridItem="GetItemDto"
-           ItemsProvider="LoadItems"
+           ItemsProvider="LoadItemsAsync"
            Pagination="@_pagination">
     <PropertyColumn Property="i => i.Name" />
     <PropertyColumn Property="i => i.Description" />
@@ -150,7 +150,7 @@
         return true;
     }
 
-    private async ValueTask<GridItemsProviderResult<GetItemDto>> LoadItems(
+    private async ValueTask<GridItemsProviderResult<GetItemDto>> LoadItemsAsync(
         GridItemsProviderRequest<GetItemDto> request)
     {
         using CancellationTokenSource linkedCts = CancellationTokenSource
@@ -203,7 +203,7 @@
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            // Expected cancellation
+            // Expected cancellation.
         }
         catch (Exception)
         {
@@ -338,7 +338,7 @@
         _itemToDeleteName = string.Empty;
     }
     
-    private async Task HandleExportItemsAsCsvButtonClick()
+    private async Task HandleExportItemsAsCsvButtonClickAsync()
     {
         if (_isExportingToCsv || _isDeleting || _isExportingToExcel || _disposed)
         {
@@ -406,7 +406,7 @@
         }
     }
     
-    private async Task HandleExportItemsAsExcelButtonClick()
+    private async Task HandleExportItemsAsExcelButtonClickAsync()
     {
         if (_isExportingToExcel || _isDeleting || _isExportingToCsv || _disposed)
         {

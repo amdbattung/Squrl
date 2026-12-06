@@ -20,14 +20,14 @@
 <button type="button"
         class="btn btn-secondary"
         disabled="@(_isExportingToCsv || _isDeleting || _isExportingToExcel)"
-        @onclick="HandleExportUomsAsCsvButtonClick">
+        @onclick="HandleExportUomsAsCsvButtonClickAsync">
     @(_isExportingToCsv ? "Downloading..." : "Export As CSV")
 </button>
 
 <button type="button"
         class="btn btn-secondary"
         disabled="@(_isExportingToExcel || _isDeleting || _isExportingToCsv)"
-        @onclick="HandleExportUomsAsExcelButtonClick">
+        @onclick="HandleExportUomsAsExcelButtonClickAsync">
     @(_isExportingToExcel ? "Downloading..." : "Export As Excel")
 </button>
 
@@ -165,7 +165,7 @@
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            // Expected cancellation
+            // Expected cancellation.
         }
         catch (Exception)
         {
@@ -300,7 +300,7 @@
         _uomToDeleteName = string.Empty;
     }
     
-    private async Task HandleExportUomsAsCsvButtonClick()
+    private async Task HandleExportUomsAsCsvButtonClickAsync()
     {
         if (_isExportingToCsv || _isDeleting || _isExportingToExcel || _disposed)
         {
@@ -369,7 +369,7 @@
         }
     }
     
-    private async Task HandleExportUomsAsExcelButtonClick()
+    private async Task HandleExportUomsAsExcelButtonClickAsync()
     {
         if (_isExportingToExcel || _isDeleting || _isExportingToCsv || _disposed)
         {
@@ -417,7 +417,7 @@
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            // Expected cancellation
+            // Expected cancellation.
         }
         catch (Exception)
         {

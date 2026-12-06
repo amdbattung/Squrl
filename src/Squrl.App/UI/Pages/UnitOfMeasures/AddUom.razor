@@ -7,26 +7,26 @@
 
 <h1>Add Unit of Measure</h1>
 
-<EditForm Model="_uom" OnValidSubmit="HandleSubmit" FormName="AddUomForm">
+<EditForm Model="_uom" OnValidSubmit="HandleSubmitAsync" FormName="AddUomForm">
     <FluentValidator />
     <div>
         <label for="input_name">Name</label>
         <InputText @bind-Value="_uom.Name"
-                   @bind-Value:after="OnFormChanged"
+                   @bind-Value:after="OnFormChangedAsync"
                    id="input_name" />
         <ValidationMessage For="@(() => _uom.Name)" />
     </div>
     <div>
         <label for="input_code">Code</label>
         <InputText @bind-Value="_uom.Code" 
-                   @bind-Value:after="OnFormChanged"
+                   @bind-Value:after="OnFormChangedAsync"
                    id="input_code" />
         <ValidationMessage For="@(() => _uom.Code)" />
     </div>
     <div>
         <label for="input_desc">Description</label>
         <InputText @bind-Value="_uom.Description" 
-                   @bind-Value:after="OnFormChanged"
+                   @bind-Value:after="OnFormChangedAsync"
                    id="input_desc" />
         <ValidationMessage For="@(() => _uom.Description)" />
     </div>
@@ -35,6 +35,7 @@
             disabled="@(_isSubmitting)">
         @(_isSubmitting ? "Submitting..." : "Submit")
     </button>
+    <ValidationSummary />
 </EditForm>
 
 @if (!string.IsNullOrEmpty(_successMessage))
@@ -56,7 +57,7 @@
     </div>
 }
 
-<NavigationLock OnBeforeInternalNavigation="OnBeforeInternalNavigation" />
+<NavigationLock OnBeforeInternalNavigation="OnBeforeInternalNavigationAsync" />
 
 @code {
     private CreateUomDto _uom = new();
@@ -73,7 +74,7 @@
     private string? _successMessage;
     private IReadOnlyList<string> _errorMessages = [];
 
-    private async Task HandleSubmit()
+    private async Task HandleSubmitAsync()
     {
         if (_isSubmitting || _disposed)
         {
@@ -82,8 +83,6 @@
         
         _isSubmitting = true;
         
-        await UnsavedChanges.SetDirtyAsync(true);
-        
         _successMessage = null;
         _errorMessages = [];
         
@@ -91,6 +90,8 @@
 
         try
         {
+            await UnsavedChanges.SetDirtyAsync(true);
+            
             Result<GetUomDto> result = await UomService
                 .CreateUomAsync(_uom, cancellationToken);
             
@@ -103,7 +104,7 @@
                 
                 await UnsavedChanges.SetDirtyAsync(false);
                 
-                _successMessage = $"UOM {result.Value?.Name} successfully added";
+                _successMessage = $"UOM {result.Value?.Name} successfully added.";
             }
             else
             {
@@ -112,7 +113,7 @@
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            // Expected cancellation
+            // Expected cancellation.
         }
         catch (Exception)
         {
@@ -137,7 +138,7 @@
         }
     }
     
-    private async Task OnFormChanged()
+    private async Task OnFormChangedAsync()
     {
         if (_disposed)
         {
@@ -145,18 +146,18 @@
         }
         
         _hasUnsavedChanges =
-            NormalizeString.Normalize(_uom.Name) !=
-            NormalizeString.Normalize(_originalUom.Name) ||
-            NormalizeString.Normalize(_uom.Code) !=
-            NormalizeString.Normalize(_originalUom.Code) ||
-            NormalizeString.Normalize(_uom.Description) !=
-            NormalizeString.Normalize(_originalUom.Description);
+            Normalize.String(_uom.Name) !=
+            Normalize.String(_originalUom.Name) ||
+            Normalize.String(_uom.Code) !=
+            Normalize.String(_originalUom.Code) ||
+            Normalize.String(_uom.Description) !=
+            Normalize.String(_originalUom.Description);
         
         await UnsavedChanges.SetDirtyAsync(_hasUnsavedChanges || _isSubmitting
         );
     }
     
-    private async Task OnBeforeInternalNavigation(LocationChangingContext context)
+    private async Task OnBeforeInternalNavigationAsync(LocationChangingContext context)
     {
         if (_disposed || !await UnsavedChanges.IsDirtyAsync())
         {

@@ -7,19 +7,19 @@
 
 <h1>Add Supplier</h1>
 
-<EditForm Model="_supplier" OnValidSubmit="HandleSubmit" FormName="AddSupplierForm">
+<EditForm Model="_supplier" OnValidSubmit="HandleSubmitAsync" FormName="AddSupplierForm">
     <FluentValidator />
     <div>
         <label for="input_name">Name</label>
         <InputText @bind-Value="_supplier.Name"
-                   @bind-Value:after="OnFormChanged"
+                   @bind-Value:after="OnFormChangedAsync"
                    id="input_name" />
         <ValidationMessage For="@(() => _supplier.Name)" />
     </div>
     <div>
         <label for="input_desc">Description</label>
         <InputText @bind-Value="_supplier.Description"
-                   @bind-Value:after="OnFormChanged"
+                   @bind-Value:after="OnFormChangedAsync"
                    id="input_desc" />
         <ValidationMessage For="@(() => _supplier.Description)" />
     </div>
@@ -28,6 +28,7 @@
             disabled="@(_isSubmitting)">
         @(_isSubmitting ? "Submitting..." : "Submit")
     </button>
+    <ValidationSummary />
 </EditForm>
 
 @if (!string.IsNullOrEmpty(_successMessage))
@@ -49,7 +50,7 @@
     </div>
 }
 
-<NavigationLock OnBeforeInternalNavigation="OnBeforeInternalNavigation" />
+<NavigationLock OnBeforeInternalNavigation="OnBeforeInternalNavigationAsync" />
 
 @code {
     private CreateSupplierDto _supplier = new();
@@ -66,7 +67,7 @@
     private string? _successMessage;
     private IReadOnlyList<string> _errorMessages = [];
 
-    private async Task HandleSubmit()
+    private async Task HandleSubmitAsync()
     {
         if (_isSubmitting || _disposed)
         {
@@ -75,8 +76,6 @@
         
         _isSubmitting = true;
         
-        await UnsavedChanges.SetDirtyAsync(true);
-        
         _successMessage = null;
         _errorMessages = [];
         
@@ -84,6 +83,8 @@
 
         try
         {
+            await UnsavedChanges.SetDirtyAsync(true);
+            
             Result<GetSupplierDto> result = await SupplierService
                 .CreateSupplierAsync(_supplier, cancellationToken);
             
@@ -96,7 +97,7 @@
                 
                 await UnsavedChanges.SetDirtyAsync(false);
                 
-                _successMessage = $"Supplier {result.Value?.Name} successfully added";
+                _successMessage = $"Supplier {result.Value?.Name} successfully added.";
             }
             else
             {
@@ -105,7 +106,7 @@
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            // Expected cancellation
+            // Expected cancellation.
         }
         catch (Exception)
         {
@@ -130,7 +131,7 @@
         }
     }
     
-    private async Task OnFormChanged()
+    private async Task OnFormChangedAsync()
     {
         if (_disposed)
         {
@@ -138,16 +139,16 @@
         }
         
         _hasUnsavedChanges =
-            NormalizeString.Normalize(_supplier.Name) !=
-            NormalizeString.Normalize(_originalSupplier.Name) ||
-            NormalizeString.Normalize(_supplier.Description) !=
-            NormalizeString.Normalize(_originalSupplier.Description);
+            Normalize.String(_supplier.Name) !=
+            Normalize.String(_originalSupplier.Name) ||
+            Normalize.String(_supplier.Description) !=
+            Normalize.String(_originalSupplier.Description);
         
         await UnsavedChanges.SetDirtyAsync(_hasUnsavedChanges || _isSubmitting
         );
     }
     
-    private async Task OnBeforeInternalNavigation(LocationChangingContext context)
+    private async Task OnBeforeInternalNavigationAsync(LocationChangingContext context)
     {
         if (_disposed || !await UnsavedChanges.IsDirtyAsync())
         {

@@ -169,7 +169,7 @@ public sealed class AlertService : IAlertService, IDisposable
         }
         catch (Exception)
         {
-            // Ignore
+            // Ignore.
         }
     }
     
