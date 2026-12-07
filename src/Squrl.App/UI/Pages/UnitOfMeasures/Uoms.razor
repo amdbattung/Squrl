@@ -8,7 +8,7 @@
 
 <h1>Unit of Measures</h1>
 
-<DebouncedSearch Placeholder="Search UOMs..."
+<DebouncedSearch Placeholder="Search UOM..."
                  OnSearch="ApplySearchAsync" />
 
 <button type="button"
@@ -254,6 +254,7 @@
 
             if (!result.IsSuccess)
             {
+                _showDeleteConfirmationModal = false;
                 _errorMessages = result.Errors;
                 return;
             }
@@ -273,6 +274,7 @@
         {
             if (!_disposed)
             {
+                _showDeleteConfirmationModal = false;
                 _errorMessages =
                 [
                     "An unexpected error occurred while deleting UOM."

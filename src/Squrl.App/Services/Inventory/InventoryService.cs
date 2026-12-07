@@ -446,6 +446,15 @@ public sealed partial class InventoryService : IInventoryService
                     return Result<GetItemDto>.Fail("Invalid negative quantity.")
                         .WithFailureType(FailureType.Validation);
                 }
+                
+                if (value != decimal.Round(value, _settingsService.Current.ItemQuantityPrecision))
+                {
+                    return Result<GetItemDto>
+                        .Fail($"Invalid quantity, must have no more than " + 
+                              $"{_settingsService.Current.ItemQuantityPrecision} " + 
+                              $"decimal places.")
+                        .WithFailureType(FailureType.Validation);
+                }
                     
                 affected = await _dataContext.Database.ExecuteSqlInterpolatedAsync(
                     $"""
@@ -480,7 +489,7 @@ public sealed partial class InventoryService : IInventoryService
 
                     return await RemoveStocksAsync(itemId, value, ct);
                 
-                case '×' or '*' or 'x' or 'X':
+                case '×' or '*' or 'x' or 'X' or '\u2217':
                     if (!decimal.TryParse(quantity.AsSpan(1), CultureInfo.InvariantCulture, out value)
                         || value <= 0m)
                     {
@@ -499,7 +508,7 @@ public sealed partial class InventoryService : IInventoryService
 
                     break;
                 
-                case '÷' or '/':
+                case '÷' or '/' or '\u2215':
                     if (!decimal.TryParse(quantity.AsSpan(1), CultureInfo.InvariantCulture, out value)
                         || value <= 0m)
                     {
@@ -518,6 +527,40 @@ public sealed partial class InventoryService : IInventoryService
 
                     break;
                 
+                case '.':
+                    if (!decimal.TryParse(quantity, CultureInfo.InvariantCulture, out value))
+                    {
+                        return Result<GetItemDto>.Fail("Invalid quantity.")
+                            .WithFailureType(FailureType.Validation);
+                    }
+                    
+                    if (value < 0m)
+                    {
+                        return Result<GetItemDto>.Fail("Invalid negative quantity.")
+                            .WithFailureType(FailureType.Validation);
+                    }
+                    
+                    if (value != decimal.Round(value, _settingsService.Current.ItemQuantityPrecision))
+                    {
+                        return Result<GetItemDto>
+                            .Fail($"Invalid quantity, must have no more than " + 
+                                  $"{_settingsService.Current.ItemQuantityPrecision} " + 
+                                  $"decimal places.")
+                            .WithFailureType(FailureType.Validation);
+                    }
+                    
+                    affected = await _dataContext.Database.ExecuteSqlInterpolatedAsync(
+                        $"""
+                         UPDATE Items
+                         SET Quantity = {Math.Round(value,
+                             _settingsService.Current.ItemQuantityPrecision,
+                             MidpointRounding.AwayFromZero)}
+                         WHERE Id = {itemId}
+                         """,
+                        ct);
+                    
+                    break;
+                
                 case '=':
                     if (!decimal.TryParse(quantity.AsSpan(1), CultureInfo.InvariantCulture, out value))
                     {
@@ -528,6 +571,15 @@ public sealed partial class InventoryService : IInventoryService
                     if (value < 0m)
                     {
                         return Result<GetItemDto>.Fail("Invalid negative quantity.")
+                            .WithFailureType(FailureType.Validation);
+                    }
+                    
+                    if (value != decimal.Round(value, _settingsService.Current.ItemQuantityPrecision))
+                    {
+                        return Result<GetItemDto>
+                            .Fail($"Invalid quantity, must have no more than " + 
+                                  $"{_settingsService.Current.ItemQuantityPrecision} " + 
+                                  $"decimal places.")
                             .WithFailureType(FailureType.Validation);
                     }
                     

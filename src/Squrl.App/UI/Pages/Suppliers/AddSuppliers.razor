@@ -144,8 +144,7 @@
             Normalize.String(_supplier.Description) !=
             Normalize.String(_originalSupplier.Description);
         
-        await UnsavedChanges.SetDirtyAsync(_hasUnsavedChanges || _isSubmitting
-        );
+        await UnsavedChanges.SetDirtyAsync(_hasUnsavedChanges || _isSubmitting);
     }
     
     private async Task OnBeforeInternalNavigationAsync(LocationChangingContext context)

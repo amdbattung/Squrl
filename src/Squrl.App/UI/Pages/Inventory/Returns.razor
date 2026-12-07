@@ -1,32 +1,32 @@
 ﻿@page "/inventory/returns"
-@rendermode InteractiveServer
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@attribute [StreamRendering]
+@using System.Globalization
 @implements IDisposable
 @inject IPurchaseOrderService PurchaseOrderService
 @inject ISupplierService SupplierService
 
 <h1>Returns</h1>
 
-<input class="form-control"
-       placeholder="Search invoice no..."
-       value="@_searchInput"
-       @oninput="OnSearchInput" />
+<DebouncedSearch Placeholder="Search purchase order..."
+                 OnSearch="ApplySearchAsync" />
 
 <InputSearchableSelect
     TItem="GetSupplierDto"
     TValue="Guid?"
     @bind-Value="_supplierFilter"
-    @bind-Value:after="HandleOnFiltersChange"
+    @bind-Value:after="ApplySupplierFilterAsync"
     Placeholder="Filter supplier"
     NullText="Select a supplier"
     AllowNull="true"
     PageSize="10"
-    LoadItems="LoadSuppliers"
+    LoadItems="LoadSuppliersAsync"
     GetValue="@(supplier => supplier.Id)"
     GetText="@(supplier => supplier.Name ?? string.Empty)" />
 
 <QuickGrid @ref="_grid"
            TGridItem="GetPurchaseOrderDto"
-           ItemsProvider="LoadPurchaseOrders"
+           ItemsProvider="LoadPurchaseOrdersAsync"
            Pagination="@_pagination">
     <PropertyColumn Title="Purchase Order" Property="p => p.Id" />
     <PropertyColumn Title="Invoice" Property="p => p.InvoiceNumber" />
@@ -36,15 +36,21 @@
             : "")
     </TemplateColumn>
     <TemplateColumn Title="Date Ordered">
-        @context.DateOrdered?.InZone(_userTimeZone).Date.ToDateOnly().ToString("dd MMM yyyy")
+        @context.DateOrdered?.InZone(_userTimeZone).Date.ToDateOnly().ToString(
+            "dd MMM yyyy",
+            CultureInfo.InvariantCulture)
     </TemplateColumn>
     <TemplateColumn Title="Date Received">
-        @context.DateShipped?.InZone(_userTimeZone).Date.ToDateOnly().ToString("dd MMM yyyy")
+        @context.DateShipped?.InZone(_userTimeZone).Date.ToDateOnly().ToString(
+            "dd MMM yyyy",
+            CultureInfo.InvariantCulture)
     </TemplateColumn>
     <TemplateColumn Title="Actions">
-        <button class="btn btn-primary"
+        <button type="button"
+                class="btn btn-primary"
                 disabled="@(_isReturning)"
-                @onclick="@(() => HandleReturnPurchaseOrderButtonClick(context.Id ?? Guid.Empty))">
+                @onclick="@(() => HandleReturnPurchaseOrderButtonClick(
+                              context.Id ?? Guid.Empty))">
             @(_isReturning ? "Returning..." : "Return")
         </button>
     </TemplateColumn>
@@ -72,6 +78,20 @@
     </div>
 }
 
+<Modal
+    IsVisible="@_showReturnConfirmationModal"
+    Title="Return Purchase Order"
+    Message="@($"Are you sure you want to return PO '{_purchaseOrderToReturnId}'?")"
+    Action="ModalAction.ConfirmCancel"
+    ConfirmText="Return"
+    CancelText="Cancel"
+    ConfirmButtonClass="btn-primary"
+    IsBusy="@_isReturning"
+    BusyText="Returning..."
+    OnConfirm="ReturnPurchaseOrderAsync"
+    OnCancel="CancelReturnPurchaseOrder"
+    OnClose="CancelReturnPurchaseOrder" />
+
 @code {
     private QuickGrid<GetPurchaseOrderDto>? _grid;
     
@@ -84,21 +104,43 @@
     
     private readonly DateTimeZone _userTimeZone = DateTimeZoneProviders.Tzdb.GetSystemDefault();
     
-    private string _searchInput = string.Empty;
     private string _search = string.Empty;
 
     private Guid? _supplierFilter;
     
+    private readonly CancellationTokenSource _pageCts = new();
+    private CancellationTokenSource? _returnCts;
     private readonly Debouncer _debouncer = new();
+    
+    private bool _suppressNextRender;
+    
+    private bool _showReturnConfirmationModal;
+    private Guid _purchaseOrderToReturnId;
     
     private bool _isReturning;
     private bool _disposed;
     
     private IReadOnlyList<string> _errorMessages = [];
-
-    private async ValueTask<GridItemsProviderResult<GetPurchaseOrderDto>> LoadPurchaseOrders(
-        GridItemsProviderRequest<GetPurchaseOrderDto> request)
+    
+    protected override bool ShouldRender()
     {
+        if (_suppressNextRender)
+        {
+            _suppressNextRender = false;
+            return false;
+        }
+
+        return true;
+    }
+
+    private async ValueTask<GridItemsProviderResult<GetPurchaseOrderDto>>
+        LoadPurchaseOrdersAsync(GridItemsProviderRequest<GetPurchaseOrderDto> request)
+    {
+        using CancellationTokenSource linkedCts = CancellationTokenSource
+            .CreateLinkedTokenSource(request.CancellationToken, _pageCts.Token);
+
+        CancellationToken cancellationToken = linkedCts.Token;
+        
         try
         {
             int pageSize = request.Count ?? _pagination.ItemsPerPage;
@@ -112,7 +154,9 @@
                     pageNumber: pageNumber,
                     pageSize: pageSize,
                     orderDirection: SortDirection.Descending,
-                    cancellationToken: request.CancellationToken);
+                    cancellationToken: cancellationToken);
+            
+            cancellationToken.ThrowIfCancellationRequested();
 
             if (!result.IsSuccess || result.Value?.PurchaseOrders is null)
             {
@@ -128,10 +172,15 @@
                 if (!_supplierCache.ContainsKey(purchaseOrder.SupplierId ?? Guid.Empty))
                 {
                     Result<GetSupplierDto> supplier = await SupplierService
-                        .GetSupplierByIdAsync(purchaseOrder.SupplierId ?? Guid.Empty);
+                        .GetSupplierByIdAsync(
+                            purchaseOrder.SupplierId ?? Guid.Empty,
+                            cancellationToken);
 
                     if (supplier.IsSuccess)
-                        _supplierCache[purchaseOrder.SupplierId ?? Guid.Empty] = supplier.Value?.Name ?? "";
+                    {
+                        _supplierCache[purchaseOrder.SupplierId ?? Guid.Empty] = 
+                            supplier.Value?.Name ?? string.Empty;
+                    }
                 }
             }
 
@@ -141,140 +190,206 @@
                 result.Value.PurchaseOrders?.ToList() ?? [],
                 result.Value.TotalCount);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            throw;
+            // Expected cancellation.
         }
         catch (Exception)
         {
             _errorMessages = ["An unexpected error occurred while loading purchase orders."];
-
-            return GridItemsProviderResult.From(
-                Array.Empty<GetPurchaseOrderDto>(),
-                0);
         }
-    }
-    
-    private async Task OnSearchInput(ChangeEventArgs e)
-    {
-        _searchInput = e.Value?.ToString() ?? string.Empty;
-
-        await _debouncer.DebounceAsync(
-            async cancellationToken =>
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                await ApplyFiltersAsync();
-            },
-            TimeSpan.FromMilliseconds(500));
+        
+        return GridItemsProviderResult.From(
+            Array.Empty<GetPurchaseOrderDto>(),
+            0);
     }
     
     private async Task<InputSearchableSelect<GetSupplierDto, Guid?>.PagedResult<GetSupplierDto>>
-        LoadSuppliers(
+        LoadSuppliersAsync(
             string? search,
             int pageNumber,
             int pageSize,
             CancellationToken cancellationToken)
     {
-        Result<GetManySuppliersDto> result =
-            await SupplierService.GetManySuppliersAsync(
-                search,
-                pageNumber,
-                pageSize,
-                cancellationToken: cancellationToken);
+        using CancellationTokenSource linkedCts = CancellationTokenSource
+            .CreateLinkedTokenSource(cancellationToken, _pageCts.Token);
+        
+        CancellationToken ct = linkedCts.Token;
 
-        if (!result.IsSuccess || result.Value?.Suppliers is null)
+        try
         {
+            Result<GetManySuppliersDto> result =
+                await SupplierService.GetManySuppliersAsync(
+                    search,
+                    pageNumber,
+                    pageSize,
+                    cancellationToken: ct);
+            
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (!result.IsSuccess || result.Value?.Suppliers is null)
+            {
+                return new()
+                {
+                    Items = [],
+                    HasMore = false
+                };
+            }
+
+            GetManySuppliersDto suppliers = result.Value;
+
+            bool hasMore = suppliers.PageNumber * suppliers.PageSize < suppliers.TotalCount;
+
             return new()
             {
-                Items = [],
-                HasMore = false
+                Items = suppliers.Suppliers ?? [],
+                HasMore = hasMore
             };
         }
-
-        GetManySuppliersDto payload = result.Value;
-
-        bool hasMore = payload.PageNumber * payload.PageSize < payload.TotalCount;
-
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Expected cancellation.
+        }
+        catch (Exception)
+        {
+            // Ignore
+        }
+        
         return new()
         {
-            Items = payload.Suppliers ?? [],
-            HasMore = hasMore
+            Items = [],
+            HasMore = false
         };
     }
     
-    private async Task HandleOnFiltersChange()
+    private async Task ApplySupplierFilterAsync()
     {
-        _debouncer.Cancel();
-
-        await ApplyFiltersAsync();
+        await ApplySearchAsync(_search);
     }
     
-    private async Task ApplyFiltersAsync()
+    private async Task ApplySearchAsync(string search)
     {
-        string newSearch = _searchInput.Trim();
-
-        bool searchChanged = !string.Equals(
-            _search,
-            newSearch,
-            StringComparison.Ordinal);
-
-        if (!searchChanged && _grid is null)
+        if (_disposed)
         {
             return;
         }
 
-        _search = newSearch;
+        search = search.Trim();
+
+        if (string.Equals(
+                _search,
+                search,
+                StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _search = search;
         _errorMessages = [];
 
         if (_pagination.CurrentPageIndex != 0)
         {
             await _pagination.SetCurrentPageIndexAsync(0);
         }
-        else if (_grid is not null)
-        {
-            await _grid.RefreshDataAsync();
-        }
     }
     
-    private async Task HandleReturnPurchaseOrderButtonClick(Guid purchaseOrderId)
+    private void HandleReturnPurchaseOrderButtonClick(Guid supplierId)
     {
-        if (_isReturning)
+        if (_isReturning || _disposed)
+        {
+            return;
+        }
+
+        _purchaseOrderToReturnId = supplierId;
+        _showReturnConfirmationModal = true;
+    }
+    
+    private async Task ReturnPurchaseOrderAsync()
+    {
+        if (_isReturning || _disposed)
         {
             return;
         }
 
         _isReturning = true;
+        
         _errorMessages = [];
+        
+        _returnCts = CancellationTokenSource
+            .CreateLinkedTokenSource(_pageCts.Token);
+        
+        CancellationToken cancellationToken = _returnCts.Token;
 
         try
         {
             Result<GetPurchaseOrderDto> result = await PurchaseOrderService
-                .ReturnPurchaseOrderAsync(purchaseOrderId);
+                .ReturnPurchaseOrderAsync(_purchaseOrderToReturnId, cancellationToken);
+            
+            cancellationToken.ThrowIfCancellationRequested();
 
             if (!result.IsSuccess)
             {
+                _showReturnConfirmationModal = false;
                 _errorMessages = result.Errors;
                 return;
             }
+            
+            _showReturnConfirmationModal = false;
 
             if (_grid is not null)
             {
                 await _grid.RefreshDataAsync();
             }
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Expected cancellation.
+        }
         catch (Exception)
         {
-            _errorMessages = ["An unexpected error occurred while returning purchase order."];
+            if (!_disposed)
+            {
+                _showReturnConfirmationModal = false;
+                _errorMessages =
+                [
+                    "An unexpected error occurred while returning purchase order."
+                ];
+            }
         }
         finally
         {
             _isReturning = false;
+            
+            _returnCts.Dispose();
+            _returnCts = null;
         }
+    }
+    
+    private void CancelReturnPurchaseOrder()
+    {
+        if (_isReturning || _disposed)
+        {
+            return;
+        }
+
+        _showReturnConfirmationModal = false;
+        _purchaseOrderToReturnId = Guid.Empty;
     }
     
     public void Dispose()
     {
+        if (_disposed)
+        {
+            return;
+        }        
+        
         _disposed = true;
+        
+        _pageCts.Cancel();
+        _returnCts?.Cancel();
+        
         _debouncer.Dispose();
+        
+        _pageCts.Dispose();
     }
 }

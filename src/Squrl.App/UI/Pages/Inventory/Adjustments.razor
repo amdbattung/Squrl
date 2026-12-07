@@ -1,35 +1,81 @@
 ﻿@page "/inventory/adjustments"
-@rendermode InteractiveServer
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@attribute [StreamRendering]
+@implements IAsyncDisposable
 @inject IInventoryService InventoryService
 @inject IDecimalFormatter DecimalFormatter
+@inject UnsavedChanges UnsavedChanges
 
 <h1>Adjust Item Stock</h1>
 
 <EditForm Model="_adjustment" OnValidSubmit="HandleSubmit" FormName="AddItemForm">
-    <FluentValidator />
+    <FluentValidator Validator="_validator" />
     <div>
-        <label>Item</label>
+        <label for="input_item">Item</label>
         <InputSearchableSelect
+            Id="input_item"
             TItem="GetItemDto"
             TValue="Guid?"
             @bind-Value="_adjustment.ItemId"
-            @bind-Value:after="HandleOnItemChange"
+            @bind-Value:after="HandleOnItemChangeAsync"
             Placeholder="Select an item"
             NullText="Select an item"
             AllowNull="true"
             PageSize="10"
-            LoadItems="LoadItems"
+            LoadItems="LoadItemsAsync"
             GetValue="@(item => item.Id)"
             GetText="@(item => item.Name ?? string.Empty)" />
 
         <ValidationMessage For="@(() => _adjustment.ItemId)" />
     </div>
     <div>
-        <label>Adjustment</label>
-        <InputText @bind-Value="_adjustment.Adjustment" />
+        <label for="input_adjustment">Adjustment</label>
+        <InputText @bind-Value="_adjustment.Adjustment" 
+                   @bind-Value:after="OnFormChangedAsync"
+                   id="input_adjustment" />
     </div>
     <p>Current Stock: @DecimalFormatter.FormatQuantity(_currentStock)</p>
-    <button type="submit">Submit</button>
+    <button type="submit"
+            class="btn btn-primary"
+            disabled="@(_isSubmitting)">
+        @(_isSubmitting ? "Submitting..." : "Submit")
+    </button>
+    
+    <div class="mt-2 mb-3">
+        <div class="alert alert-info">
+            <strong>How to adjust stock</strong>
+            <p class="mb-2">
+                Use the following prefixes to determine how stock
+                will be adjusted:
+            </p>
+
+            <ul class="mb-0">
+                <li>
+                    <code><span class="fs-4 fw-bold">=</span></code>
+                    Set stock
+                </li>
+                <li>
+                    <code><span class="fs-4 fw-bold">+</span></code>
+                    Add to current stock
+                </li>
+                <li>
+                    <code><span class="fs-4 fw-bold">-</span></code>
+                    Subtract from current stock
+                </li>
+                <li>
+                    <code><span class="fs-4 fw-bold">*</span></code>
+                    Multiply current stock
+                </li>
+                <li>
+                    <code><span class="fs-4 fw-bold">/</span></code>
+                    Divide current stock
+                </li>
+            </ul>
+            <p class="mt-2">Omitting a prefix defaults to Set.</p>
+        </div>
+    </div>
+    
+    <ValidationSummary />
 </EditForm>
 
 @if (!string.IsNullOrEmpty(_successMessage))
@@ -39,66 +85,250 @@
     </div>
 }
 
+@if (_errorMessages.Count > 0)
+{
+    <div class="alert alert-danger mt-3" role="alert">
+        <ul class="mb-0">
+            @foreach (string error in _errorMessages)
+            {
+                <li>@error</li>
+            }
+        </ul>
+    </div>
+}
+
+<NavigationLock OnBeforeInternalNavigation="OnBeforeInternalNavigationAsync" />
+
 @code {
-    private decimal? _currentStock;
     private readonly StockAdjustmentFormModel _adjustment = new();
+    
+    private decimal? _currentStock;
+    
+    private readonly StockAdjustmentFormValidator _validator = new();
+    
+    private readonly CancellationTokenSource _pageCts = new();
+    
+    private bool _hasUnsavedChanges;
+    
+    private bool _isSubmitting;
+    private bool _disposed;
+    
     private string? _successMessage;
+    private IReadOnlyList<string> _errorMessages = [];
+    
+    private async Task HandleSubmit()
+    {
+        if (_isSubmitting || _disposed)
+        {
+            return;
+        }
+        
+        _isSubmitting = true;
+        
+        _successMessage = null;
+        _errorMessages = [];
+        
+        CancellationToken cancellationToken = _pageCts.Token;
+
+        try
+        {
+            await UnsavedChanges.SetDirtyAsync(true);
+            
+            Result<GetItemDto> result = await InventoryService
+                .DynamicStockUpdateAsync(
+                    _adjustment.ItemId ?? Guid.Empty,
+                    _adjustment.Adjustment ?? "",
+                    cancellationToken);
+            
+            cancellationToken.ThrowIfCancellationRequested();
+        
+            if (result.IsSuccess)
+            {
+                _adjustment.Adjustment = null;
+                _currentStock = result.Value?.Quantity;
+
+                _hasUnsavedChanges = false;
+                
+                await UnsavedChanges.SetDirtyAsync(false);
+
+                _successMessage = $"Item {result.Value?.Name} stock successfully adjusted";
+            }
+            else
+            {
+                _errorMessages = result.Errors;
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Expected cancellation.
+        }
+        catch (Exception)
+        {
+            if (!_disposed)
+            {
+                _errorMessages =
+                [
+                    "An unexpected error occurred while adjusting stock."
+                ];
+            }
+        }
+        finally
+        {
+            if (!_disposed)
+            {
+                _isSubmitting = false;
+                
+                await UnsavedChanges.SetDirtyAsync(
+                    _hasUnsavedChanges
+                );
+            }
+        }
+    }
     
     private async Task<InputSearchableSelect<GetItemDto, Guid?>.PagedResult<GetItemDto>>
-        LoadItems(
+        LoadItemsAsync(
             string? search,
             int pageNumber,
             int pageSize,
             CancellationToken cancellationToken)
     {
-        Result<GetManyItemsDto> result =
-            await InventoryService.GetManyItemsAsync(
-                search,
-                pageNumber,
-                pageSize,
-                cancellationToken: cancellationToken);
+        using CancellationTokenSource linkedCts = CancellationTokenSource
+            .CreateLinkedTokenSource(cancellationToken, _pageCts.Token);
+        
+        CancellationToken ct = linkedCts.Token;
 
-        if (!result.IsSuccess || result.Value?.Items is null)
+        try
         {
+            Result<GetManyItemsDto> result =
+                await InventoryService.GetManyItemsAsync(
+                    search,
+                    pageNumber,
+                    pageSize,
+                    cancellationToken: ct);
+            
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (!result.IsSuccess || result.Value?.Items is null)
+            {
+                return new()
+                {
+                    Items = [],
+                    HasMore = false
+                };
+            }
+
+            GetManyItemsDto items = result.Value;
+
+            bool hasMore = items.PageNumber * items.PageSize < items.TotalCount;
+
             return new()
             {
-                Items = [],
-                HasMore = false
+                Items = items.Items ?? [],
+                HasMore = hasMore
             };
         }
-
-        GetManyItemsDto payload = result.Value;
-
-        bool hasMore = payload.PageNumber * payload.PageSize < payload.TotalCount;
-
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Expected cancellation.
+        }
+        catch (Exception)
+        {
+            // Ignore.
+        }
+        
         return new()
         {
-            Items = payload.Items ?? [],
-            HasMore = hasMore
+            Items = [],
+            HasMore = false
         };
     }
     
-    private async Task HandleOnItemChange()
+    private async Task HandleOnItemChangeAsync()
     {
-        GetItemDto? item = (await InventoryService
-            .GetItemByIdAsync(_adjustment.ItemId ?? Guid.Empty)).Value;
-        
-        _currentStock = item?.Quantity;
-    }
-
-    private async Task HandleSubmit()
-    {
-        Result<GetItemDto> result = await InventoryService.DynamicStockUpdateAsync(_adjustment.ItemId ?? Guid.Empty, _adjustment.Adjustment ?? "");
-        
-        if (result.IsSuccess)
+        if (_disposed)
         {
-            _currentStock = result.Value?.Quantity;
-            _adjustment.Adjustment = null;
-            _successMessage = $"Item {result.Value?.Name} stock successfully adjusted";
+            return;
         }
-        else
+        
+        CancellationToken cancellationToken = _pageCts.Token;
+
+        try
         {
-            _successMessage = null;
+            GetItemDto? item = (await InventoryService
+                .GetItemByIdAsync(
+                    _adjustment.ItemId ?? Guid.Empty,
+                    cancellationToken)).Value;
+        
+            _currentStock = item?.Quantity;
+
+            await OnFormChangedAsync();
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Expected cancellation.
+        }
+        catch (Exception)
+        {
+            // Ignore.
+        }
+    }
+    
+    private async Task OnFormChangedAsync()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+        
+        _hasUnsavedChanges =
+            Normalize.Guid(_adjustment.ItemId) != null ||
+            Normalize.String(_adjustment.Adjustment) != null;
+        
+        await UnsavedChanges.SetDirtyAsync(_hasUnsavedChanges || _isSubmitting);
+    }
+    
+    private async Task OnBeforeInternalNavigationAsync(LocationChangingContext context)
+    {
+        if (_disposed || !await UnsavedChanges.IsDirtyAsync())
+        {
+            return;
+        }
+
+        bool confirmed =
+            await UnsavedChanges.ConfirmNavigationAsync();
+
+        if (!confirmed)
+        {
+            context.PreventNavigation();
+            return;
+        }
+
+        await UnsavedChanges.SetDirtyAsync(false);
+    }
+    
+    public async ValueTask DisposeAsync()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+
+        _pageCts.Cancel();
+        _pageCts.Dispose();
+
+        try
+        {
+            await UnsavedChanges.SetDirtyAsync(false);
+        }
+        catch (JSDisconnectedException)
+        {
+            // The Blazor Server circuit has disconnected.
+        }
+        catch (InvalidOperationException)
+        {
+            // JavaScript interop is unavailable during static rendering.
         }
     }
     
@@ -106,5 +336,21 @@
     {
         public Guid? ItemId { get; set; }
         public string? Adjustment { get; set; }
+    }
+
+    private sealed class StockAdjustmentFormValidator
+        : AbstractValidator<StockAdjustmentFormModel>
+    {
+        public StockAdjustmentFormValidator()
+        {
+            RuleFor(x => x.ItemId)
+                .NotNull()
+                .WithMessage("Please select an item.");
+
+            RuleFor(x => x.Adjustment)
+                .Cascade(CascadeMode.Stop)
+                .NotEmpty()
+                .WithMessage("Adjustment is required.");
+        }
     }
 }

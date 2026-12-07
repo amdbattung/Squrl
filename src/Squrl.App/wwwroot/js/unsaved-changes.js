@@ -15,7 +15,7 @@
             return;
         }
 
-        // Remove our extra history entry without changing the URL.
+        // Restore the original state without leaving a duplicate guard.
         history.replaceState(
             originalHistoryState,
             "",
@@ -25,6 +25,9 @@
         historyGuardActive = false;
         originalHistoryState = null;
         guardUrl = null;
+
+        // Move back once to skip the duplicate history entry.
+        history.back();
     }
 
     function addHistoryGuard() {

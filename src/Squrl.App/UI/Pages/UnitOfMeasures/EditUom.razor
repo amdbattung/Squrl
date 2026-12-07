@@ -14,23 +14,23 @@
         <FluentValidator />
         <div>
             <label for="input_name">Name</label>
-            <InputText @bind-Value="_uom.Name"
-                       @bind-Value:after="OnFormChangedAsync"
-                       id="input_name" />
+            <InputTextOnInput @bind-Value="_uom.Name"
+                              @bind-Value:after="OnFormChangedAsync"
+                              id="input_name" />
             <ValidationMessage For="@(() => _uom.Name)" />
         </div>
         <div>
             <label for="input_code">Code</label>
-            <InputText @bind-Value="_uom.Code"
-                       @bind-Value:after="OnFormChangedAsync" 
-                       id="input_code" />
+            <InputTextOnInput @bind-Value="_uom.Code"
+                              @bind-Value:after="OnFormChangedAsync" 
+                              id="input_code" />
             <ValidationMessage For="@(() => _uom.Code)" />
         </div>
         <div>
             <label for="input_desc">Description</label>
-            <InputText @bind-Value="_uom.Description"
-                       @bind-Value:after="OnFormChangedAsync" 
-                       id="input_desc" />
+            <InputTextOnInput @bind-Value="_uom.Description"
+                              @bind-Value:after="OnFormChangedAsync" 
+                              id="input_desc" />
             <ValidationMessage For="@(() => _uom.Description)" />
         </div>
         <button type="submit"

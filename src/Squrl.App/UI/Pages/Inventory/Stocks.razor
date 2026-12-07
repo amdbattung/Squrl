@@ -1,5 +1,6 @@
 ﻿@page "/"
-@rendermode InteractiveServer
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@attribute [StreamRendering]
 @implements IDisposable
 @inject IInventoryService InventoryService
 @inject IUomService UomService
@@ -7,10 +8,8 @@
 
 <h1>Stocks</h1>
 
-<input class="form-control"
-       placeholder="Search item..."
-       value="@_searchInput"
-       @oninput="OnSearchInput" />
+<DebouncedSearch Placeholder="Search item..."
+                 OnSearch="ApplySearchAsync" />
 
 <QuickGrid @ref="_grid"
            TGridItem="GetItemDto"
@@ -70,9 +69,9 @@
     
     private readonly Dictionary<Guid, string> _uomCache = new();
     
-    private string _searchInput = string.Empty;
     private string _search = string.Empty;
     
+    private readonly CancellationTokenSource _pageCts = new();
     private readonly Debouncer _debouncer = new();
     
     private bool _disposed;
@@ -82,6 +81,11 @@
     private async ValueTask<GridItemsProviderResult<GetItemDto>> LoadItems(
         GridItemsProviderRequest<GetItemDto> request)
     {
+        using CancellationTokenSource linkedCts = CancellationTokenSource
+            .CreateLinkedTokenSource(request.CancellationToken, _pageCts.Token);
+
+        CancellationToken cancellationToken = linkedCts.Token;
+        
         try
         {
             int pageSize = request.Count ?? _pagination.ItemsPerPage;
@@ -92,7 +96,9 @@
                     _search,
                     pageNumber,
                     pageSize,
-                    cancellationToken: request.CancellationToken);
+                    cancellationToken: cancellationToken);
+            
+            cancellationToken.ThrowIfCancellationRequested();
 
             if (!result.IsSuccess || result.Value?.Items is null)
             {
@@ -107,7 +113,8 @@
             {
                 if (!_uomCache.ContainsKey(item.UomId ?? Guid.Empty))
                 {
-                    var uom = await UomService.GetUomByIdAsync(item.UomId ?? Guid.Empty);
+                    Result<GetUomDto> uom = await UomService
+                        .GetUomByIdAsync(item.UomId ?? Guid.Empty, cancellationToken);
 
                     if (uom.IsSuccess)
                     {
@@ -122,63 +129,59 @@
                 result.Value.Items?.ToList() ?? [],
                 result.Value.TotalCount);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            throw;
+            // Expected cancellation.
         }
         catch (Exception)
         {
             _errorMessages = ["An unexpected error occurred while loading items."];
-
-            return GridItemsProviderResult.From(
-                Array.Empty<GetItemDto>(),
-                0);
         }
+        
+        return GridItemsProviderResult.From(
+            Array.Empty<GetItemDto>(),
+            0);
     }
     
-    private async Task OnSearchInput(ChangeEventArgs e)
+    private async Task ApplySearchAsync(string search)
     {
-        _searchInput = e.Value?.ToString() ?? string.Empty;
-
-        await _debouncer.DebounceAsync(
-            async cancellationToken =>
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                await ApplyFiltersAsync();
-            },
-            TimeSpan.FromMilliseconds(500));
-    }
-    
-    private async Task ApplyFiltersAsync()
-    {
-        string newSearch = _searchInput.Trim();
-
-        bool searchChanged = !string.Equals(
-            _search,
-            newSearch,
-            StringComparison.Ordinal);
-
-        if (!searchChanged && _grid is null)
+        if (_disposed)
         {
             return;
         }
 
-        _search = newSearch;
+        search = search.Trim();
+
+        if (string.Equals(
+                _search,
+                search,
+                StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _search = search;
         _errorMessages = [];
 
         if (_pagination.CurrentPageIndex != 0)
         {
             await _pagination.SetCurrentPageIndexAsync(0);
         }
-        else if (_grid is not null)
-        {
-            await _grid.RefreshDataAsync();
-        }
     }
     
     public void Dispose()
     {
+        if (_disposed)
+        {
+            return;
+        }        
+        
         _disposed = true;
+        
+        _pageCts.Cancel();
+        
         _debouncer.Dispose();
+        
+        _pageCts.Dispose();
     }
 }
