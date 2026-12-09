@@ -31,7 +31,6 @@
     <div>
         <label for="input_adjustment">Adjustment</label>
         <InputText @bind-Value="_adjustment.Adjustment" 
-                   @bind-Value:after="OnFormChangedAsync"
                    id="input_adjustment" />
     </div>
     <p>Current Stock: @DecimalFormatter.FormatQuantity(_currentStock)</p>
@@ -97,8 +96,6 @@
     </div>
 }
 
-<NavigationLock OnBeforeInternalNavigation="OnBeforeInternalNavigationAsync" />
-
 @code {
     private readonly StockAdjustmentFormModel _adjustment = new();
     
@@ -107,8 +104,6 @@
     private readonly StockAdjustmentFormValidator _validator = new();
     
     private readonly CancellationTokenSource _pageCts = new();
-    
-    private bool _hasUnsavedChanges;
     
     private bool _isSubmitting;
     private bool _disposed;
@@ -146,8 +141,6 @@
             {
                 _adjustment.Adjustment = null;
                 _currentStock = result.Value?.Quantity;
-
-                _hasUnsavedChanges = false;
                 
                 await UnsavedChanges.SetDirtyAsync(false);
 
@@ -177,10 +170,6 @@
             if (!_disposed)
             {
                 _isSubmitting = false;
-                
-                await UnsavedChanges.SetDirtyAsync(
-                    _hasUnsavedChanges
-                );
             }
         }
     }
@@ -260,8 +249,6 @@
                     cancellationToken)).Value;
         
             _currentStock = item?.Quantity;
-
-            await OnFormChangedAsync();
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -271,39 +258,6 @@
         {
             // Ignore.
         }
-    }
-    
-    private async Task OnFormChangedAsync()
-    {
-        if (_disposed)
-        {
-            return;
-        }
-        
-        _hasUnsavedChanges =
-            Normalize.Guid(_adjustment.ItemId) != null ||
-            Normalize.String(_adjustment.Adjustment) != null;
-        
-        await UnsavedChanges.SetDirtyAsync(_hasUnsavedChanges || _isSubmitting);
-    }
-    
-    private async Task OnBeforeInternalNavigationAsync(LocationChangingContext context)
-    {
-        if (_disposed || !await UnsavedChanges.IsDirtyAsync())
-        {
-            return;
-        }
-
-        bool confirmed =
-            await UnsavedChanges.ConfirmNavigationAsync();
-
-        if (!confirmed)
-        {
-            context.PreventNavigation();
-            return;
-        }
-
-        await UnsavedChanges.SetDirtyAsync(false);
     }
     
     public async ValueTask DisposeAsync()

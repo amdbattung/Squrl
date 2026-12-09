@@ -1,96 +1,117 @@
 ﻿@page "/sos/{SalesOrderId:guid}/edit"
-@rendermode InteractiveServer
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
 @attribute [StreamRendering]
-@inject NavigationManager Navigation
+@implements IAsyncDisposable
 @inject ISalesOrderService SalesOrderService
 @inject IInventoryService InventoryService
+@inject NavigationManager Navigation
+@inject UnsavedChanges UnsavedChanges
 
 <h1>Edit Sales Order</h1>
 
-@if (SalesOrder is not null)
+@if (_salesOrder is not null)
 {
-    <EditForm Model="SalesOrder" OnValidSubmit="HandleSubmit" FormName="EditSalesOrderForm">
+    <EditForm Model="_salesOrder" OnValidSubmit="HandleSubmitAsync" FormName="EditSalesOrderForm">
         <FluentValidator />
         <div>
-            <label>Invoice Number</label>
-            <InputText @bind-Value="SalesOrder.InvoiceNumber" />
-            <ValidationMessage For="@(() => SalesOrder.InvoiceNumber)" />
+            <label for="input_invoice">Invoice Number</label>
+            <InputTextOnInput @bind-Value="_salesOrder.InvoiceNumber"
+                              @bind-Value:after="OnFormChangedAsync"
+                              id="input_invoice" />
+            <ValidationMessage For="@(() => _salesOrder.InvoiceNumber)" />
         </div>
         <div>
-            <label>Customer</label>
-            <InputText @bind-Value="SalesOrder.Customer" />
-            <ValidationMessage For="@(() => SalesOrder.Customer)" />
+            <label for="input_customer">Customer</label>
+            <InputTextOnInput @bind-Value="_salesOrder.Customer"
+                              @bind-Value:after="OnFormChangedAsync"
+                              id="input_customer" />
+            <ValidationMessage For="@(() => _salesOrder.Customer)" />
         </div>
         <div>
-            <label>Order Date</label>
+            <label for="input_order_date">Order Date</label>
             <InputDate @bind-Value="DateOrderedLocal"
-                       Type="InputDateType.Date" />
-            <ValidationMessage For="@(() => SalesOrder.DateOrdered)" />
+                       Type="InputDateType.Date"
+                       @bind-Value:after="OnFormChangedAsync"
+                       id="input_order_date" />
+            <ValidationMessage For="@(() => _salesOrder.DateOrdered)" />
         </div>
         
         <hr />
         
         <h2>Sales Order Details</h2>
         
-        @if (SalesOrder.Details is not null)
+        @if (_salesOrder.Details is not null)
         {
-            @for (int i = 0; i < SalesOrder.Details.Count; i++)
-            {
-                int index = i;
-                UpdateSoDetailDto detail = SalesOrder.Details[index];
+            <div>
+                @for (int i = 0; i < _salesOrder.Details.Count; i++)
+                {
+                    int index = i;
+                    UpdateSoDetailDto detail = _salesOrder.Details[index];
 
-                <div class="so-detail" @key="detail">
-                    <h3>Detail @(index + 1)</h3>
+                    <div class="so-detail" @key="detail">
+                        <h3>Detail @(index + 1)</h3>
 
-                    <div>
-                        <label>Item</label>
-                        <InputSearchableSelect
-                            TItem="GetItemDto"
-                            TValue="Guid?"
-                            @bind-Value="detail.ItemId"
-                            @bind-Value:after="() => HandleOnItemChange(detail)"
-                            InitialValueText="@(_itemNameCache.TryGetValue(
-                                                  detail.ItemId ?? Guid.Empty, out string? itemName)
-                                                  ? itemName
-                                                  : null)"
-                            Placeholder="Select an item"
-                            NullText="Select an item"
-                            AllowNull="true"
-                            PageSize="10"
-                            LoadItems="LoadItems"
-                            GetValue="@(item => item.Id)"
-                            GetText="@(item => item.Name ?? string.Empty)" />
-                
-                        <ValidationMessage For="@(() => detail.ItemId)" />
-                    </div>
+                        <div>
+                            <label for="@($"input_item_{index}")">Item</label>
+                            
+                            <InputSearchableSelect
+                                Id="@($"input_item_{index}")"
+                                TItem="GetItemDto"
+                                TValue="Guid?"
+                                @bind-Value="detail.ItemId"
+                                @bind-Value:after="() => HandleOnItemChangeAsync(detail)"
+                                InitialValueText="@(_itemNameCache.TryGetValue(
+                                                      detail.ItemId ?? Guid.Empty, out string? itemName)
+                                                      ? itemName
+                                                      : null)"
+                                Placeholder="Select an item"
+                                NullText="Select an item"
+                                AllowNull="true"
+                                PageSize="10"
+                                LoadItems="LoadItemsAsync"
+                                GetValue="@(item => item.Id)"
+                                GetText="@(item => item.Name ?? string.Empty)" />
                     
-                    <div>
-                        <label>Quantity</label>
-                        <InputNumber @bind-Value="detail.Quantity" />
-                        <ValidationMessage For="@(() => detail.Quantity)" />
-                    </div>
-                    
-                    <div>
-                        <label>Unit Price</label>
-                        <InputNumber @bind-Value="detail.UnitPrice" />
-                        <ValidationMessage For="@(() => detail.UnitPrice)" />
-                    </div>
+                            <ValidationMessage For="@(() => detail.ItemId)" />
+                        </div>
+                        
+                        <div>
+                            <label for="@($"input_item_quantity_{index}")">Quantity</label>
+                            <InputNumberOnInput @bind-Value="detail.Quantity"
+                                                @bind-Value:after="OnFormChangedAsync"
+                                                id="@($"input_item_quantity_{index}")" />
+                            <ValidationMessage For="@(() => detail.Quantity)" />
+                        </div>
+                        
+                        <div>
+                            <label for="@($"input_item_unit_price_{index}")">Unit Price</label>
+                            <InputNumberOnInput @bind-Value="detail.UnitPrice"
+                                                @bind-Value:after="OnFormChangedAsync"
+                                                id="@($"input_item_unit_price_{index}")" />
+                            <ValidationMessage For="@(() => detail.UnitPrice)" />
+                        </div>
 
-                    @if (SalesOrder.Details.Count > 1)
-                    {
-                        <button type="button" @onclick="() => RemoveDetail(detail)">
-                            Remove
-                        </button>
-                    }
-                </div>
-            }
+                        @if (_salesOrder.Details.Count > 1)
+                        {
+                            <button type="button" @onclick="() => RemoveDetail(detail)">
+                                Remove
+                            </button>
+                        }
+                    </div>
+                }
 
-            <button type="button" @onclick="AddDetail">
-                +
-            </button>
+                <button type="button" @onclick="AddDetail">
+                    +
+                </button>
+            </div>
         }
         
-        <button type="submit">Submit</button>
+        <button type="submit"
+                class="btn btn-primary"
+                disabled="@(_isSubmitting || !_hasUnsavedChanges)">
+            @(_isSubmitting ? "Submitting..." : "Submit")
+        </button>
+        <ValidationSummary />
     </EditForm>
     
     @if (!string.IsNullOrEmpty(_successMessage))
@@ -105,25 +126,51 @@ else
     <p>Loading...</p>
 }
 
+@if (_errorMessages.Count > 0)
+{
+    <div class="alert alert-danger mt-3" role="alert">
+        <ul class="mb-0">
+            @foreach (string error in _errorMessages)
+            {
+                <li>@error</li>
+            }
+        </ul>
+    </div>
+}
+
+<NavigationLock OnBeforeInternalNavigation="OnBeforeInternalNavigationAsync" />
+
 @code {
+    private UpdateSalesOrderDto? _salesOrder;
+
+    private UpdateSalesOrderDto? _originalSalesOrder;
+    
     private readonly Dictionary<Guid, string> _itemNameCache = new();
-    private readonly DateTimeZone _userTimeZone = DateTimeZoneProviders.Tzdb.GetSystemDefault();
+    
+    private readonly DateTimeZone _userTimeZone =
+        DateTimeZoneProviders.Tzdb.GetSystemDefault();
+    
+    private readonly CancellationTokenSource _pageCts = new();
+    
+    private bool _hasUnsavedChanges;
+    
+    private bool _isSubmitting;
+    private bool _disposed;
+    
     private string? _successMessage;
+    private IReadOnlyList<string> _errorMessages = [];
     
     [Parameter]
     public required Guid SalesOrderId { get; set; }
     
-    [PersistentState]
-    public UpdateSalesOrderDto? SalesOrder { get; set; }
-    
     private DateOnly? DateOrderedLocal
     {
-        get => SalesOrder?.DateOrdered?
+        get => _salesOrder?.DateOrdered?
             .InZone(_userTimeZone)
             .Date
             .ToDateOnly();
 
-        set => SalesOrder?.DateOrdered = value is null
+        set => _salesOrder?.DateOrdered = value is null
             ? null
             : LocalDate.FromDateOnly(value.Value)
                 .AtMidnight()
@@ -133,35 +180,49 @@ else
     
     protected override async Task OnInitializedAsync()
     {
-        if (SalesOrder is null)
+        if (_disposed)
         {
-            GetSalesOrderDto? salesOrderResult =
-                (await SalesOrderService.GetSalesOrderByIdAsync(SalesOrderId)).Value;
+            return;
+        }
+        
+        CancellationToken cancellationToken = _pageCts.Token;
+
+        try
+        {
+            Result<GetSalesOrderDto> result = await SalesOrderService
+                .GetSalesOrderByIdAsync(SalesOrderId, cancellationToken);
             
-            if (salesOrderResult is null)
+            cancellationToken.ThrowIfCancellationRequested();
+            
+            if (!result.IsSuccess || result.Value is null)
             {
                 Navigation.NotFound();
                 return;
             }
             
-            SalesOrder = new()
+            _salesOrder = new()
             {
-                InvoiceNumber =  salesOrderResult.InvoiceNumber,
-                Customer = salesOrderResult.Customer,
-                DateOrdered = salesOrderResult.DateOrdered
+                InvoiceNumber =  result.Value.InvoiceNumber,
+                Customer = result.Value.Customer,
+                Details = new List<UpdateSoDetailDto>(),
+                DateOrdered = result.Value.DateOrdered
             };
-        }
-        
-        if (SalesOrder is not null && SalesOrder.Details is null)
-        {
-            SalesOrder.Details = new List<UpdateSoDetailDto>();
+            
+            _originalSalesOrder = new()
+            {
+                InvoiceNumber =  result.Value.InvoiceNumber,
+                Customer = result.Value.Customer,
+                Details = new List<UpdateSoDetailDto>(),
+                DateOrdered = result.Value.DateOrdered
+            };
             
             Result<GetManySoDetailsDto> soDetailsResult = await SalesOrderService
-                .GetSoDetailsAsync(SalesOrderId);
+                .GetSoDetailsAsync(SalesOrderId, cancellationToken: cancellationToken);
 
-            foreach (GetSoDetailDto soDetail in soDetailsResult.Value?.SoDetails ?? Array.Empty<GetSoDetailDto>())
+            foreach (GetSoDetailDto soDetail in soDetailsResult.Value?.SoDetails
+                ?? Array.Empty<GetSoDetailDto>())
             {
-                SalesOrder.Details.Add(new UpdateSoDetailDto
+                _salesOrder.Details.Add(new UpdateSoDetailDto
                 {
                     SalesOrderId = Guid.Empty,
                     LineSequence =  soDetail.LineSequence,
@@ -173,82 +234,213 @@ else
                 if (!_itemNameCache.ContainsKey(soDetail.ItemId ?? Guid.Empty))
                 {
                     Result<GetItemDto> item = await InventoryService
-                        .GetItemByIdAsync(soDetail.ItemId ?? Guid.Empty);
+                        .GetItemByIdAsync(soDetail.ItemId ?? Guid.Empty, cancellationToken);
 
                     if (item.IsSuccess)
                     {
-                        _itemNameCache[soDetail.ItemId ?? Guid.Empty] = item.Value?.Name ?? string.Empty;
+                        _itemNameCache[soDetail.ItemId ?? Guid.Empty] =
+                            item.Value?.Name ?? string.Empty;
                     }
                 }
+            }
+            
+            _originalSalesOrder.Details = _salesOrder.Details
+                .Select(x => new UpdateSoDetailDto
+                {
+                    SalesOrderId = x.SalesOrderId,
+                    LineSequence = x.LineSequence,
+                    ItemId = x.ItemId,
+                    Quantity = x.Quantity,
+                    UnitPrice = x.UnitPrice
+                })
+                .ToList();
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Expected cancellation.
+        }
+        catch (Exception)
+        {
+            if (!_disposed)
+            {
+                Navigation.NotFound();
+            }
+        }
+    }
+    
+    private async Task HandleSubmitAsync()
+    {
+        if (_isSubmitting || !_hasUnsavedChanges || _disposed)
+        {
+            return;
+        }
+
+        if (_salesOrder is null && _salesOrder?.Details is null)
+        {
+            return;
+        }
+        
+        _isSubmitting = true;
+        
+        _successMessage = null;
+        _errorMessages = [];
+        
+        CancellationToken cancellationToken = _pageCts.Token;
+
+        try
+        {
+            await UnsavedChanges.SetDirtyAsync(true);
+            
+            Result<GetSalesOrderDto> result = await SalesOrderService
+                .UpdateSalesOrderAsync(SalesOrderId, _salesOrder, cancellationToken);
+
+            if (result.IsSuccess)
+            {
+                _hasUnsavedChanges = false;
+                
+                await UnsavedChanges.SetDirtyAsync(false);
+                
+                _originalSalesOrder?.InvoiceNumber = _salesOrder.InvoiceNumber;
+                _originalSalesOrder?.Customer = _salesOrder.Customer;
+                _originalSalesOrder?.Details = _salesOrder?.Details?
+                    .Select(x => new UpdateSoDetailDto
+                    {
+                        SalesOrderId = x.SalesOrderId,
+                        LineSequence = x.LineSequence,
+                        ItemId = x.ItemId,
+                        Quantity = x.Quantity,
+                        UnitPrice = x.UnitPrice
+                    })
+                    .ToList();
+                _originalSalesOrder?.DateOrdered = _salesOrder?.DateOrdered;
+                
+                _successMessage = "Sales order successfully updated";
+            }
+            else
+            {
+                _errorMessages = result.Errors;
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Expected cancellation.
+        }
+        catch (Exception)
+        {
+            if (!_disposed)
+            {
+                _errorMessages =
+                [
+                    "An unexpected error occurred while updating sales order."
+                ];
+            }
+        }
+        finally
+        {
+            if (!_disposed)
+            {
+                _isSubmitting = false;
+                
+                await UnsavedChanges.SetDirtyAsync(
+                    _hasUnsavedChanges
+                );
             }
         }
     }
     
     private async Task<InputSearchableSelect<GetItemDto, Guid?>.PagedResult<GetItemDto>>
-        LoadItems(
+        LoadItemsAsync(
             string? search,
             int pageNumber,
             int pageSize,
             CancellationToken cancellationToken)
     {
-        Result<GetManyItemsDto> result =
-            await InventoryService.GetManyItemsAsync(
-                search,
-                pageNumber,
-                pageSize,
-                cancellationToken: cancellationToken);
+        using CancellationTokenSource linkedCts = CancellationTokenSource
+            .CreateLinkedTokenSource(cancellationToken, _pageCts.Token);
+        
+        CancellationToken ct = linkedCts.Token;
 
-        if (!result.IsSuccess || result.Value?.Items is null)
+        try
         {
+            Result<GetManyItemsDto> result =
+                await InventoryService.GetManyItemsAsync(
+                    search,
+                    pageNumber,
+                    pageSize,
+                    cancellationToken: ct);
+            
+            ct.ThrowIfCancellationRequested();
+
+            if (!result.IsSuccess || result.Value?.Items is null)
+            {
+                return new()
+                {
+                    Items = [],
+                    HasMore = false
+                };
+            }
+
+            GetManyItemsDto items = result.Value;
+
+            bool hasMore = items.PageNumber * items.PageSize < items.TotalCount;
+
             return new()
             {
-                Items = [],
-                HasMore = false
+                Items = items.Items ?? [],
+                HasMore = hasMore
             };
         }
-
-        GetManyItemsDto payload = result.Value;
-
-        bool hasMore = payload.PageNumber * payload.PageSize < payload.TotalCount;
-
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Expected cancellation.
+        }
+        catch (Exception)
+        {
+            // Ignore.
+        }
+        
         return new()
         {
-            Items = payload.Items ?? [],
-            HasMore = hasMore
+            Items = [],
+            HasMore = false
         };
     }
     
     private void AddDetail()
     {
-        if (SalesOrder?.Details is not null)
+        if (_salesOrder?.Details is not null)
         {
-            SalesOrder.Details.Add(new UpdateSoDetailDto
+            _salesOrder.Details.Add(new UpdateSoDetailDto
             {
                 SalesOrderId = Guid.Empty,
-                LineSequence = SalesOrder.Details.Count + 1,
+                LineSequence = _salesOrder.Details.Count + 1,
             });
+            
+            _ = OnFormChangedAsync();
         }
     }
 
     private void RemoveDetail(UpdateSoDetailDto detail)
     {
-        if (SalesOrder?.Details is not null)
+        if (_salesOrder?.Details is not null)
         {
-            if (SalesOrder.Details.Count <= 1)
+            if (_salesOrder.Details.Count <= 1)
             {
                 return;
             }
 
-            SalesOrder.Details.Remove(detail);
+            _salesOrder.Details.Remove(detail);
             
-            for (int i = 0; i < SalesOrder.Details.Count; i++)
+            for (int i = 0; i < _salesOrder.Details.Count; i++)
             {
-                SalesOrder.Details[i].LineSequence = i + 1;
+                _salesOrder.Details[i].LineSequence = i + 1;
             }
+            
+            _ = OnFormChangedAsync();
         }
     }
     
-    private async Task HandleOnItemChange(UpdateSoDetailDto detail)
+    private async Task HandleOnItemChangeAsync(UpdateSoDetailDto detail)
     {
         GetItemDto? item = (await InventoryService
             .GetItemByIdAsync(detail.ItemId ?? Guid.Empty)).Value;
@@ -257,23 +449,108 @@ else
         {
             detail.UnitPrice = item.RetailPrice;
         }
+        
+        await OnFormChangedAsync();
     }
     
-    private async Task HandleSubmit()
+    private async Task OnFormChangedAsync()
     {
-        if (SalesOrder is not null && SalesOrder.Details is not null)
+        if (_disposed)
         {
-            Result<GetSalesOrderDto> result = await SalesOrderService
-                .UpdateSalesOrderAsync(SalesOrderId, SalesOrder);
+            return;
+        }
 
-            if (result.IsSuccess)
+        _hasUnsavedChanges =
+            Normalize.String(_salesOrder?.InvoiceNumber) !=
+            Normalize.String(_originalSalesOrder?.InvoiceNumber) ||
+            Normalize.String(_salesOrder?.Customer) !=
+            Normalize.String(_originalSalesOrder?.Customer) ||
+            _salesOrder?.DateOrdered !=
+            _originalSalesOrder?.DateOrdered ||
+            !(_salesOrder?.Details ?? Enumerable.Empty<UpdateSoDetailDto>())
+                .OrderBy(x => x.LineSequence)
+                .SequenceEqual(
+                    (_originalSalesOrder?.Details ?? Enumerable.Empty<UpdateSoDetailDto>())
+                    .OrderBy(x => x.LineSequence),
+                    new UpdateSoDetailDtoComparer());
+        
+        await UnsavedChanges.SetDirtyAsync(_hasUnsavedChanges || _isSubmitting);
+    }
+    
+    private async Task OnBeforeInternalNavigationAsync(LocationChangingContext context)
+    {
+        if (_disposed || !await UnsavedChanges.IsDirtyAsync())
+        {
+            return;
+        }
+
+        bool confirmed =
+            await UnsavedChanges.ConfirmNavigationAsync();
+
+        if (!confirmed)
+        {
+            context.PreventNavigation();
+            return;
+        }
+
+        await UnsavedChanges.SetDirtyAsync(false);
+    }
+    
+    public async ValueTask DisposeAsync()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+
+        _pageCts.Cancel();
+        _pageCts.Dispose();
+
+        try
+        {
+            await UnsavedChanges.SetDirtyAsync(false);
+        }
+        catch (JSDisconnectedException)
+        {
+            // The Blazor Server circuit has disconnected.
+        }
+        catch (InvalidOperationException)
+        {
+            // JavaScript interop is unavailable during static rendering.
+        }
+    }
+    
+    private sealed class UpdateSoDetailDtoComparer : IEqualityComparer<UpdateSoDetailDto>
+    {
+        public bool Equals(UpdateSoDetailDto? x, UpdateSoDetailDto? y)
+        {
+            if (ReferenceEquals(x, y))
             {
-                _successMessage = $"Sales order successfully updated";
+                return true;
             }
-            else
+
+            if (x is null || y is null)
             {
-                _successMessage = null;
+                return false;
             }
+
+            return Normalize.Guid(x.SalesOrderId) == Normalize.Guid(y.SalesOrderId)
+                   && x.LineSequence == y.LineSequence
+                   && Normalize.Guid(x.ItemId) == Normalize.Guid(y.ItemId)
+                   && x.Quantity == y.Quantity
+                   && x.UnitPrice == y.UnitPrice;
+        }
+
+        public int GetHashCode(UpdateSoDetailDto obj)
+        {
+            return HashCode.Combine(
+                obj.SalesOrderId,
+                obj.LineSequence,
+                obj.ItemId,
+                obj.Quantity,
+                obj.UnitPrice);
         }
     }
 }

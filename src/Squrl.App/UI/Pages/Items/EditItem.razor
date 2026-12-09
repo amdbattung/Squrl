@@ -262,6 +262,93 @@ else
         }
     }
     
+    private async Task HandleSubmitAsync()
+    {
+        if (_isSubmitting || !_hasUnsavedChanges || _disposed)
+        {
+            return;
+        }
+        
+        if (_item is null)
+        {
+            return;
+        }
+        
+        _isSubmitting = true;
+        
+        _successMessage = null;
+        _errorMessages = [];
+            
+        CancellationToken cancellationToken = _pageCts.Token;
+
+        try
+        {
+            await UnsavedChanges.SetDirtyAsync(true);
+
+            cancellationToken.ThrowIfCancellationRequested();
+
+            await using MemoryStream? photoStream = _processedPhoto is not null
+                ? new MemoryStream(_processedPhoto, writable: false)
+                : null;
+
+            Result<GetItemDto> result = await InventoryService
+                .UpdateItemAsync(ItemId, _item, photoStream, cancellationToken);
+
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (result.IsSuccess)
+            {
+                _hasUnsavedChanges = false;
+
+                await UnsavedChanges.SetDirtyAsync(false);
+
+                _originalItem?.Name = _item.Name;
+                _originalItem?.UomId = _item.UomId;
+                _originalItem?.Description = _item.Description;
+                _originalItem?.ListPrice = _item.ListPrice;
+                _originalItem?.RetailPrice = _item.RetailPrice;
+                _originalItem?.CostPrice = _item.CostPrice;
+                _originalItem?.LowQuantityAlertThreshold =
+                    _item.LowQuantityAlertThreshold;
+                _originalItem?.Locations =
+                    _item.Locations?.ToList();
+
+                _processedPhoto = null;
+
+                _successMessage = $"Item {result.Value?.Name} successfully updated";
+            }
+            else
+            {
+                _errorMessages = result.Errors;
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Expected cancellation.
+        }
+        catch (Exception e)
+        {
+            if (!_disposed)
+            {
+                _errorMessages =
+                [
+                    "An unexpected error occurred while updating supplier."
+                ];
+            }
+        }
+        finally
+        {
+            if (!_disposed)
+            {
+                _isSubmitting = false;
+                
+                await UnsavedChanges.SetDirtyAsync(
+                    _hasUnsavedChanges
+                );
+            }
+        }
+    }
+    
     private async Task<InputSearchableSelect<GetUomDto, Guid?>.PagedResult<GetUomDto>>
         LoadUomsAsync(
             string? search,
@@ -283,7 +370,7 @@ else
                     pageSize,
                     cancellationToken: ct);
             
-            cancellationToken.ThrowIfCancellationRequested();
+            ct.ThrowIfCancellationRequested();
             
             if (!result.IsSuccess || result.Value?.Uoms is null)
             {
@@ -386,93 +473,6 @@ else
         {
             _item.Locations.RemoveAt(index);
             _ = OnFormChangedAsync();
-        }
-    }
-    
-    private async Task HandleSubmitAsync()
-    {
-        if (_isSubmitting || !_hasUnsavedChanges || _disposed)
-        {
-            return;
-        }
-        
-        if (_item is null)
-        {
-            return;
-        }
-        
-        _isSubmitting = true;
-        
-        _successMessage = null;
-        _errorMessages = [];
-            
-        CancellationToken cancellationToken = _pageCts.Token;
-
-        try
-        {
-            await UnsavedChanges.SetDirtyAsync(true);
-
-            cancellationToken.ThrowIfCancellationRequested();
-
-            await using MemoryStream? photoStream = _processedPhoto is not null
-                ? new MemoryStream(_processedPhoto, writable: false)
-                : null;
-
-            Result<GetItemDto> result = await InventoryService
-                .UpdateItemAsync(ItemId, _item, photoStream, cancellationToken);
-
-            cancellationToken.ThrowIfCancellationRequested();
-
-            if (result.IsSuccess)
-            {
-                _hasUnsavedChanges = false;
-
-                await UnsavedChanges.SetDirtyAsync(false);
-
-                _originalItem?.Name = _item.Name;
-                _originalItem?.UomId = _item.UomId;
-                _originalItem?.Description = _item.Description;
-                _originalItem?.ListPrice = _item.ListPrice;
-                _originalItem?.RetailPrice = _item.RetailPrice;
-                _originalItem?.CostPrice = _item.CostPrice;
-                _originalItem?.LowQuantityAlertThreshold =
-                    _item.LowQuantityAlertThreshold;
-                _originalItem?.Locations =
-                    _item.Locations?.ToList();
-
-                _processedPhoto = null;
-
-                _successMessage = $"Item {result.Value?.Name} successfully updated";
-            }
-            else
-            {
-                _errorMessages = result.Errors;
-            }
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            // Expected cancellation.
-        }
-        catch (Exception e)
-        {
-            if (!_disposed)
-            {
-                _errorMessages =
-                [
-                    "An unexpected error occurred while updating supplier."
-                ];
-            }
-        }
-        finally
-        {
-            if (!_disposed)
-            {
-                _isSubmitting = false;
-                
-                await UnsavedChanges.SetDirtyAsync(
-                    _hasUnsavedChanges
-                );
-            }
         }
     }
     

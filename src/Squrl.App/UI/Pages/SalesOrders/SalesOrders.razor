@@ -1,41 +1,49 @@
 ﻿@page "/sos"
-@rendermode InteractiveServer
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@attribute [StreamRendering]
 @implements IDisposable
 @inject ISalesOrderService SalesOrderService
 @inject NavigationManager Navigation
 
 <h1>Sales Orders</h1>
 
-<input class="form-control"
-       placeholder="Search invoice no. or customer..."
-       value="@_searchInput"
-       @oninput="OnSearchInput" />
+<DebouncedSearch Placeholder="Search supplier..."
+                 OnSearch="ApplySearchAsync" />
 
-<button class="btn btn-primary" @onclick="HandleAddSalesOrderButtonClick">+ New SO</button>
+<button type="button"
+        class="btn btn-primary"
+        @onclick="HandleAddSalesOrderButtonClick">
+    + New SO
+</button>
 
 <QuickGrid @ref="_grid"
            TGridItem="GetSalesOrderDto"
-           ItemsProvider="LoadSalesOrders"
+           ItemsProvider="LoadSalesOrdersAsync"
            Pagination="@_pagination">
     <PropertyColumn Title="Sales Order" Property="s => s.Id" />
     <PropertyColumn Title="Invoice" Property="s => s.InvoiceNumber" />
     <PropertyColumn Property="s => s.Customer" />
     <TemplateColumn Title="Date Ordered">
-        @context.DateOrdered?.InZone(_userTimeZone).Date.ToDateOnly().ToString("dd MMM yyyy")
+        @context.DateOrdered?.InZone(_userTimeZone).Date.ToDateOnly().ToString(
+            "dd MMM yyyy",
+            CultureInfo.InvariantCulture)
     </TemplateColumn>
     <TemplateColumn Title="Actions">
-        <button class="btn btn-primary"
+        <button type="button"
+                class="btn btn-primary"
                 @onclick="@(() => HandleViewSalesOrderButtonClick(context.Id ?? Guid.Empty))">
             Details
         </button>
-        <button class="btn btn-secondary"
+        <button type="button"
+                class="btn btn-secondary"
                 @onclick="@(() => HandleEditSalesOrderButtonClick(context.Id ?? Guid.Empty))">
             Edit
         </button>
-        <button class="btn btn-danger"
+        <button type="button"
+                class="btn btn-danger"
                 disabled="@(_isCanceling)"
                 @onclick="@(() => HandleCancelSalesOrderButtonClick(context.Id ?? Guid.Empty))">
-            @(_isCanceling ? "Canceling..." : "Cancel")
+            Cancel
         </button>
     </TemplateColumn>
 </QuickGrid>
@@ -62,6 +70,20 @@
     </div>
 }
 
+<Modal
+    IsVisible="@_showCancelConfirmationModal"
+    Title="Cancel Sales Order"
+    Message="@($"Are you sure you want to cancel '{_salesOrderToDeleteId}'?")"
+    Action="ModalAction.ConfirmCancel"
+    ConfirmText="Confirm"
+    CancelText="Close"
+    ConfirmButtonClass="btn-danger"
+    IsBusy="@_isCanceling"
+    BusyText="Canceling..."
+    OnConfirm="CancelSalesOrderAsync"
+    OnCancel="CancelCancelSalesOrder"
+    OnClose="CancelCancelSalesOrder" />
+
 @code {
     private QuickGrid<GetSalesOrderDto>? _grid;
     
@@ -72,19 +94,41 @@
     
     private readonly DateTimeZone _userTimeZone = DateTimeZoneProviders.Tzdb.GetSystemDefault();
     
-    private string _searchInput = string.Empty;
     private string _search = string.Empty;
     
+    private readonly CancellationTokenSource _pageCts = new();
+    private CancellationTokenSource? _cancelCts;
     private readonly Debouncer _debouncer = new();
+    
+    private bool _suppressNextRender;
+    
+    private bool _showCancelConfirmationModal;
+    private Guid _salesOrderToDeleteId;
     
     private bool _isCanceling;
     private bool _disposed;
     
     private IReadOnlyList<string> _errorMessages = [];
     
-    private async ValueTask<GridItemsProviderResult<GetSalesOrderDto>> LoadSalesOrders(
-        GridItemsProviderRequest<GetSalesOrderDto> request)
+    protected override bool ShouldRender()
     {
+        if (_suppressNextRender)
+        {
+            _suppressNextRender = false;
+            return false;
+        }
+
+        return true;
+    }
+    
+    private async ValueTask<GridItemsProviderResult<GetSalesOrderDto>>
+        LoadSalesOrdersAsync(GridItemsProviderRequest<GetSalesOrderDto> request)
+    {
+        using CancellationTokenSource linkedCts = CancellationTokenSource
+            .CreateLinkedTokenSource(request.CancellationToken, _pageCts.Token);
+
+        CancellationToken cancellationToken = linkedCts.Token;
+        
         try
         {
             int pageSize = request.Count ?? _pagination.ItemsPerPage;
@@ -95,7 +139,9 @@
                     _search,
                     pageNumber:  pageNumber,
                     pageSize: pageSize,
-                    cancellationToken: request.CancellationToken);
+                    cancellationToken: cancellationToken);
+            
+            cancellationToken.ThrowIfCancellationRequested();
 
             if (!result.IsSuccess || result.Value?.SalesOrders is null)
             {
@@ -112,114 +158,161 @@
                 result.Value.SalesOrders?.ToList() ?? [],
                 result.Value.TotalCount);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            throw;
+            // Expected cancellation.
         }
         catch (Exception)
         {
             _errorMessages = ["An unexpected error occurred while loading sales orders."];
-
-            return GridItemsProviderResult.From(
-                Array.Empty<GetSalesOrderDto>(),
-                0);
         }
+        
+        return GridItemsProviderResult.From(
+            Array.Empty<GetSalesOrderDto>(),
+            0);
     }
     
-    private async Task OnSearchInput(ChangeEventArgs e)
+    private async Task ApplySearchAsync(string search)
     {
-        _searchInput = e.Value?.ToString() ?? string.Empty;
-
-        await _debouncer.DebounceAsync(
-            async cancellationToken =>
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                await ApplyFiltersAsync();
-            },
-            TimeSpan.FromMilliseconds(500));
-    }
-    
-    private async Task ApplyFiltersAsync()
-    {
-        string newSearch = _searchInput.Trim();
-
-        bool searchChanged = !string.Equals(
-            _search,
-            newSearch,
-            StringComparison.Ordinal);
-
-        if (!searchChanged && _grid is null)
+        if (_disposed)
         {
             return;
         }
 
-        _search = newSearch;
+        search = search.Trim();
+
+        if (string.Equals(
+                _search,
+                search,
+                StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _search = search;
         _errorMessages = [];
 
         if (_pagination.CurrentPageIndex != 0)
         {
             await _pagination.SetCurrentPageIndexAsync(0);
         }
-        else if (_grid is not null)
-        {
-            await _grid.RefreshDataAsync();
-        }
     }
     
     private void HandleAddSalesOrderButtonClick()
     {
+        _suppressNextRender = true;
         Navigation.NavigateTo("/sos/new");
     }
     
     private void HandleViewSalesOrderButtonClick(Guid salesOrderId)
     {
+        _suppressNextRender = true;
         Navigation.NavigateTo($"/sos/{salesOrderId}");
     }
     
     private void HandleEditSalesOrderButtonClick(Guid salesOrderId)
     {
+        _suppressNextRender = true;
         Navigation.NavigateTo($"/sos/{salesOrderId}/edit");
     }
     
-    private async Task HandleCancelSalesOrderButtonClick(Guid salesOrderId)
+    private void HandleCancelSalesOrderButtonClick(Guid salesOrderId)
     {
-        if (_isCanceling)
+        if (_isCanceling || _disposed)
+        {
+            return;
+        }
+
+        _salesOrderToDeleteId = salesOrderId;
+        _showCancelConfirmationModal = true;
+    }
+    
+    private async Task CancelSalesOrderAsync()
+    {
+        if (_isCanceling || _disposed)
         {
             return;
         }
 
         _isCanceling = true;
+        
         _errorMessages = [];
+        
+        _cancelCts = CancellationTokenSource
+            .CreateLinkedTokenSource(_pageCts.Token);
+        
+        CancellationToken cancellationToken = _cancelCts.Token;
 
         try
         {
             Result<GetSalesOrderDto> result = await SalesOrderService
-                .DeleteSalesOrderAsync(salesOrderId);
+                .DeleteSalesOrderAsync(_salesOrderToDeleteId, cancellationToken);
+            
+            cancellationToken.ThrowIfCancellationRequested();
 
             if (!result.IsSuccess)
             {
+                _showCancelConfirmationModal = false;
                 _errorMessages = result.Errors;
                 return;
             }
+            
+            _showCancelConfirmationModal = false;
 
             if (_grid is not null)
             {
                 await _grid.RefreshDataAsync();
             }
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Expected cancellation.
+        }
         catch (Exception)
         {
-            _errorMessages = ["An unexpected error occurred while canceling sales order."];
+            if (!_disposed)
+            {
+                _showCancelConfirmationModal = false;
+                _errorMessages =
+                [
+                    "An unexpected error occurred while canceling sales order."
+                ];
+            }
         }
         finally
         {
             _isCanceling = false;
+            
+            _cancelCts.Dispose();
+            _cancelCts = null;
         }
+    }
+    
+    private void CancelCancelSalesOrder()
+    {
+        if (_isCanceling || _disposed)
+        {
+            return;
+        }
+
+        _showCancelConfirmationModal = false;
+        _salesOrderToDeleteId = Guid.Empty;
     }
     
     public void Dispose()
     {
+        if (_disposed)
+        {
+            return;
+        }        
+        
         _disposed = true;
+        
+        _pageCts.Cancel();
+        _cancelCts?.Cancel();
+        
         _debouncer.Dispose();
+        
+        _pageCts.Dispose();
     }
 }

@@ -1,7 +1,6 @@
 ﻿@page "/inventory/returns"
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
 @attribute [StreamRendering]
-@using System.Globalization
 @implements IDisposable
 @inject IPurchaseOrderService PurchaseOrderService
 @inject ISupplierService SupplierService
@@ -83,8 +82,8 @@
     Title="Return Purchase Order"
     Message="@($"Are you sure you want to return PO '{_purchaseOrderToReturnId}'?")"
     Action="ModalAction.ConfirmCancel"
-    ConfirmText="Return"
-    CancelText="Cancel"
+    ConfirmText="Confirm"
+    CancelText="Close"
     ConfirmButtonClass="btn-primary"
     IsBusy="@_isReturning"
     BusyText="Returning..."

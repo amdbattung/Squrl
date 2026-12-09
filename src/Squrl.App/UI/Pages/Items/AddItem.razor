@@ -106,28 +106,28 @@
 
     <h2>Locations</h2>
 
-    @for (int i = 0; i < _item.Locations?.Count; i++)
-    {
-        int index = i;
-
-        <div class="item-location" @key="index">
-            <div>
-                <label for="@($"input_location_{index}")" hidden>
-                    Location @(index + 1)
-                </label>
-                <InputText @bind-Value="_item.Locations[index]"
-                           @bind-Value:after="OnFormChangedAsync"
-                           id="@($"input_location_{index}")" />
-                <ValidationMessage For="@(() => _item.Locations[index])" />
-            </div>
-
-            <button type="button" @onclick="() => RemoveLocation(index)">
-                Remove
-            </button>
-        </div>
-    }
-
     <div>
+        @for (int i = 0; i < _item.Locations?.Count; i++)
+        {
+            int index = i;
+
+            <div class="item-location" @key="index">
+                <div>
+                    <label for="@($"input_location_{index}")" hidden>
+                        Location @(index + 1)
+                    </label>
+                    <InputText @bind-Value="_item.Locations[index]"
+                               @bind-Value:after="OnFormChangedAsync"
+                               id="@($"input_location_{index}")" />
+                    <ValidationMessage For="@(() => _item.Locations[index])" />
+                </div>
+
+                <button type="button" @onclick="() => RemoveLocation(index)">
+                    Remove
+                </button>
+            </div>
+        }
+
         <button type="button" @onclick="AddLocation">
             +
         </button>
@@ -287,7 +287,7 @@
                     pageSize,
                     cancellationToken: ct);
             
-            cancellationToken.ThrowIfCancellationRequested();
+            ct.ThrowIfCancellationRequested();
             
             if (!result.IsSuccess || result.Value?.Uoms is null)
             {

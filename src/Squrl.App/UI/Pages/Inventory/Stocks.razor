@@ -13,7 +13,7 @@
 
 <QuickGrid @ref="_grid"
            TGridItem="GetItemDto"
-           ItemsProvider="LoadItems"
+           ItemsProvider="LoadItemsAsync"
            Pagination="@_pagination">
     <TemplateColumn>
         @if (context.Image is not null)
@@ -78,7 +78,7 @@
     
     private IReadOnlyList<string> _errorMessages = [];
 
-    private async ValueTask<GridItemsProviderResult<GetItemDto>> LoadItems(
+    private async ValueTask<GridItemsProviderResult<GetItemDto>> LoadItemsAsync(
         GridItemsProviderRequest<GetItemDto> request)
     {
         using CancellationTokenSource linkedCts = CancellationTokenSource
