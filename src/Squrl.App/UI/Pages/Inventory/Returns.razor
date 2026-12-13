@@ -30,8 +30,8 @@
     <PropertyColumn Title="Purchase Order" Property="p => p.Id" />
     <PropertyColumn Title="Invoice" Property="p => p.InvoiceNumber" />
     <TemplateColumn Title="Supplier">
-        @(_supplierCache.TryGetValue(context.SupplierId ?? Guid.Empty, out string? supplier)
-            ? supplier
+        @(_supplierNameCache.TryGetValue(context.SupplierId ?? Guid.Empty, out string? supplierName)
+            ? supplierName
             : "")
     </TemplateColumn>
     <TemplateColumn Title="Date Ordered">
@@ -99,7 +99,7 @@
         ItemsPerPage = 10
     };
     
-    private readonly Dictionary<Guid, string> _supplierCache = new();
+    private readonly Dictionary<Guid, string> _supplierNameCache = new();
     
     private readonly DateTimeZone _userTimeZone = DateTimeZoneProviders.Tzdb.GetSystemDefault();
     
@@ -168,17 +168,17 @@
             
             foreach (GetPurchaseOrderDto purchaseOrder in result.Value.PurchaseOrders)
             {
-                if (!_supplierCache.ContainsKey(purchaseOrder.SupplierId ?? Guid.Empty))
+                if (!_supplierNameCache.ContainsKey(purchaseOrder.SupplierId ?? Guid.Empty))
                 {
-                    Result<GetSupplierDto> supplier = await SupplierService
+                    Result<GetSupplierDto> supplierResult = await SupplierService
                         .GetSupplierByIdAsync(
                             purchaseOrder.SupplierId ?? Guid.Empty,
                             cancellationToken);
 
-                    if (supplier.IsSuccess)
+                    if (supplierResult.IsSuccess)
                     {
-                        _supplierCache[purchaseOrder.SupplierId ?? Guid.Empty] = 
-                            supplier.Value?.Name ?? string.Empty;
+                        _supplierNameCache[purchaseOrder.SupplierId ?? Guid.Empty] = 
+                            supplierResult.Value?.Name ?? string.Empty;
                     }
                 }
             }
@@ -224,7 +224,7 @@
                     pageSize,
                     cancellationToken: ct);
             
-            cancellationToken.ThrowIfCancellationRequested();
+            ct.ThrowIfCancellationRequested();
 
             if (!result.IsSuccess || result.Value?.Suppliers is null)
             {
@@ -235,13 +235,13 @@
                 };
             }
 
-            GetManySuppliersDto suppliers = result.Value;
+            GetManySuppliersDto resultValue = result.Value;
 
-            bool hasMore = suppliers.PageNumber * suppliers.PageSize < suppliers.TotalCount;
+            bool hasMore = resultValue.PageNumber * resultValue.PageSize < resultValue.TotalCount;
 
             return new()
             {
-                Items = suppliers.Suppliers ?? [],
+                Items = resultValue.Suppliers ?? [],
                 HasMore = hasMore
             };
         }
@@ -259,11 +259,6 @@
             Items = [],
             HasMore = false
         };
-    }
-    
-    private async Task ApplySupplierFilterAsync()
-    {
-        await ApplySearchAsync(_search);
     }
     
     private async Task ApplySearchAsync(string search)
@@ -292,6 +287,11 @@
         }
     }
     
+    private async Task ApplySupplierFilterAsync()
+    {
+        await ApplySearchAsync(_search);
+    }
+    
     private void HandleReturnPurchaseOrderButtonClick(Guid supplierId)
     {
         if (_isReturning || _disposed)
@@ -307,6 +307,7 @@
     {
         if (_isReturning || _disposed)
         {
+            _showReturnConfirmationModal = false;
             return;
         }
 

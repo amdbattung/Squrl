@@ -1,6 +1,7 @@
 ﻿@page "/sos/new"
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
 @attribute [StreamRendering]
+@implements IAsyncDisposable
 @inject ISalesOrderService SalesOrderService
 @inject IInventoryService InventoryService
 @inject UnsavedChanges UnsavedChanges
@@ -35,7 +36,7 @@
     
     <hr />
     
-    <h2>Sales Order Details</h2>
+    <h2>Details</h2>
     
     <div>
         @for (int i = 0; i < _salesOrder.Details?.Count; i++)
@@ -67,7 +68,9 @@
                 </div>
                 
                 <div>
-                    <label for="@($"input_item_quantity_{index}")">Quantity</label>
+                    <label for="@($"input_item_quantity_{index}")">
+                        Quantity
+                    </label>
                     <InputNumber @bind-Value="detail.Quantity"
                                  @bind-Value:after="OnFormChangedAsync"
                                  id="@($"input_item_quantity_{index}")" />
@@ -75,7 +78,9 @@
                 </div>
                 
                 <div>
-                    <label for="@($"input_item_unit_price_{index}")">Unit Price</label>
+                    <label for="@($"input_item_unit_price_{index}")">
+                        Unit Price
+                    </label>
                     <InputNumber @bind-Value="detail.UnitPrice"
                                  @bind-Value:after="OnFormChangedAsync"
                                  id="@($"input_item_unit_price_{index}")" />
@@ -216,7 +221,6 @@
             {
                 _salesOrder = new()
                 {
-                    DateOrdered = Clock.GetCurrentInstant(),
                     Details = new()
                     {
                         new CreateSoDetailDto
@@ -224,7 +228,8 @@
                             SalesOrderId = Guid.Empty,
                             LineSequence = 1
                         }
-                    }
+                    },
+                    DateOrdered = Clock.GetCurrentInstant(),
                 };
                 
                 _originalSalesOrder.DateOrdered = _salesOrder.DateOrdered;
@@ -233,7 +238,7 @@
                 
                 await UnsavedChanges.SetDirtyAsync(false);
 
-                _successMessage = "Sales Order successfully added";
+                _successMessage = "Sales order successfully added.";
             }
             else
             {
@@ -299,13 +304,13 @@
                 };
             }
 
-            GetManyItemsDto items = result.Value;
+            GetManyItemsDto resultValue = result.Value;
 
-            bool hasMore = items.PageNumber * items.PageSize < items.TotalCount;
+            bool hasMore = resultValue.PageNumber * resultValue.PageSize < resultValue.TotalCount;
 
             return new()
             {
-                Items = items.Items ?? [],
+                Items = resultValue.Items ?? [],
                 HasMore = hasMore
             };
         }
@@ -355,15 +360,32 @@
     
     private async Task HandleOnItemChangeAsync(CreateSoDetailDto detail)
     {
-        GetItemDto? item = (await InventoryService
-            .GetItemByIdAsync(detail.ItemId ?? Guid.Empty)).Value;
-    
-        if (item != null)
+        if (_disposed)
         {
-            detail.UnitPrice = item.RetailPrice;
+            return;
         }
         
-        await OnFormChangedAsync();
+        CancellationToken cancellationToken = _pageCts.Token;
+
+        try
+        {
+            Result<GetItemDto> result = await InventoryService
+                .GetItemByIdAsync(detail.ItemId ?? Guid.Empty, cancellationToken);
+            
+            cancellationToken.ThrowIfCancellationRequested();
+    
+            detail.UnitPrice = result.Value?.RetailPrice;
+        
+            await OnFormChangedAsync();
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Expected cancellation.
+        }
+        catch (Exception)
+        {
+            // Ignore.
+        }
     }
     
     private async Task OnFormChangedAsync()
@@ -392,7 +414,7 @@
     
     private async Task OnBeforeInternalNavigationAsync(LocationChangingContext context)
     {
-        if (_disposed || !await UnsavedChanges.IsDirtyAsync())
+        if (_disposed && !await UnsavedChanges.IsDirtyAsync())
         {
             return;
         }

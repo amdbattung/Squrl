@@ -33,7 +33,7 @@ public sealed class InventoryErrorHandlingDecorator : IInventoryService
                 ? result
                 : result.WithoutException();
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
@@ -59,7 +59,7 @@ public sealed class InventoryErrorHandlingDecorator : IInventoryService
                 ? result
                 : result.WithoutException();
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
@@ -82,7 +82,7 @@ public sealed class InventoryErrorHandlingDecorator : IInventoryService
                 ? result
                 : result.WithoutException();
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
@@ -109,7 +109,7 @@ public sealed class InventoryErrorHandlingDecorator : IInventoryService
                 ? result
                 : result.WithoutException();
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
@@ -132,7 +132,7 @@ public sealed class InventoryErrorHandlingDecorator : IInventoryService
                 ? result
                 : result.WithoutException();
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
@@ -155,7 +155,7 @@ public sealed class InventoryErrorHandlingDecorator : IInventoryService
                 ? result
                 : result.WithoutException();
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
@@ -178,7 +178,7 @@ public sealed class InventoryErrorHandlingDecorator : IInventoryService
                 ? result
                 : result.WithoutException();
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
@@ -201,7 +201,7 @@ public sealed class InventoryErrorHandlingDecorator : IInventoryService
                 ? result
                 : result.WithoutException();
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
@@ -224,7 +224,7 @@ public sealed class InventoryErrorHandlingDecorator : IInventoryService
                 ? result
                 : result.WithoutException();
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
@@ -247,7 +247,7 @@ public sealed class InventoryErrorHandlingDecorator : IInventoryService
                 ? result
                 : result.WithoutException();
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }

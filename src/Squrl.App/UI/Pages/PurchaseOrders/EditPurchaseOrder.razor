@@ -1,43 +1,51 @@
 ﻿@page "/pos/{PurchaseOrderId:guid}/edit"
-@rendermode InteractiveServer
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
 @attribute [StreamRendering]
-@inject NavigationManager Navigation
+@implements IAsyncDisposable
 @inject IPurchaseOrderService PurchaseOrderService
 @inject ISupplierService SupplierService
 @inject IInventoryService InventoryService
+@inject NavigationManager Navigation
+@inject UnsavedChanges UnsavedChanges
 
 <h1>Edit Purchase Order</h1>
 
-@if (PurchaseOrder is not null)
+@if (_purchaseOrder is not null)
 {
-    <EditForm Model="PurchaseOrder" OnValidSubmit="HandleSubmit" FormName="EditPurchaseOrderForm">
+    <EditForm Model="_purchaseOrder" OnValidSubmit="HandleSubmitAsync" FormName="EditPurchaseOrderForm">
         <FluentValidator />
         <div>
-            <label>Invoice Number</label>
-            <InputText @bind-Value="PurchaseOrder.InvoiceNumber" />
-            <ValidationMessage For="@(() => PurchaseOrder.InvoiceNumber)" />
+            <label for="input_invoice">Invoice Number</label>
+            <InputTextOnInput @bind-Value="_purchaseOrder.InvoiceNumber"
+                              @bind-Value:after="OnFormChangedAsync"
+                              id="input_invoice" />
+            <ValidationMessage For="@(() => _purchaseOrder.InvoiceNumber)" />
         </div>
         <div>
-            <label>Supplier</label>
+            <label for="input_supplier">Supplier</label>
             
             <InputSearchableSelect
+                Id="input_supplier"
                 TItem="GetSupplierDto"
                 TValue="Guid?"
-                @bind-Value="PurchaseOrder.SupplierId"
+                @bind-Value="_purchaseOrder.SupplierId"
                 InitialValueText="@_initialSupplierText"
                 Placeholder="Select a supplier"
                 NullText="Select a supplier"
                 AllowNull="true"
                 PageSize="10"
-                LoadItems="LoadSuppliers"
+                LoadItems="LoadSuppliersAsync"
                 GetValue="@(supplier => supplier.Id)"
-                GetText="@(supplier => supplier.Name ?? string.Empty)" />
+                GetText="@(supplier => supplier.Name ?? string.Empty)"
+                @bind-Value:after="OnFormChangedAsync" />
             
-            <ValidationMessage For="@(() => PurchaseOrder.SupplierId)" />
+            <ValidationMessage For="@(() => _purchaseOrder.SupplierId)" />
         </div>
         <div>
-            <label>Status</label>
-            <InputSelect @bind-Value="PurchaseOrder.Status">
+            <label for="input_status">Status</label>
+            <InputSelect @bind-Value="_purchaseOrder.Status"
+                         @bind-Value:after="OnFormChangedAsync"
+                         id="input_status">
                 <option value="">Select Status</option>
                 <option value="@PurchaseOrderStatus.Pending">Pending</option>
                 <option value="@PurchaseOrderStatus.ToOrder">To Order</option>
@@ -49,91 +57,112 @@
                 <option value="@PurchaseOrderStatus.Failed">Failed</option>
                 <option value="@PurchaseOrderStatus.Returned">Returned</option>
             </InputSelect>
-            <ValidationMessage For="@(() => PurchaseOrder.Status)" />
+            <ValidationMessage For="@(() => _purchaseOrder.Status)" />
         </div>
         <div>
-            <label>Order Date</label>
+            <label for="input_order_date">Order Date</label>
             <InputDate @bind-Value="DateOrderedLocal"
-                       Type="InputDateType.Date" />
-            <ValidationMessage For="@(() => PurchaseOrder.DateOrdered)" />
+                       Type="InputDateType.Date"
+                       @bind-Value:after="OnFormChangedAsync"
+                       id="input_order_date" />
+            <ValidationMessage For="@(() => _purchaseOrder.DateOrdered)" />
         </div>
         <div>
-            <label>Date Required</label>
+            <label for="input_required_date">Date Required</label>
             <InputDate @bind-Value="DateRequiredLocal"
-                       Type="InputDateType.Date" />
-            <ValidationMessage For="@(() => PurchaseOrder.DateRequired)" />
+                       Type="InputDateType.Date"
+                       @bind-Value:after="OnFormChangedAsync"
+                       id="input_required_date" />
+            <ValidationMessage For="@(() => _purchaseOrder.DateRequired)" />
         </div>
         <div>
-            <label>Date Shipped</label>
+            <label for="input_shipped_date">Date Shipped</label>
             <InputDate @bind-Value="DateShippedLocal"
-                       Type="InputDateType.Date" />
-            <ValidationMessage For="@(() => PurchaseOrder.DateShipped)" />
+                       Type="InputDateType.Date"
+                       @bind-Value:after="OnFormChangedAsync"
+                       id="input_shipped_date" />
+            <ValidationMessage For="@(() => _purchaseOrder.DateShipped)" />
         </div>
         
         <hr />
         
-        <h2>Purchase Order Details</h2>
+        <h2>Details</h2>
         
-        @if (PurchaseOrder.Details is not null)
+        @if (_purchaseOrder.Details is not null)
         {
-            @for (int i = 0; i < PurchaseOrder.Details.Count; i++)
-            {
-                int index = i;
-                UpdatePoDetailDto detail = PurchaseOrder.Details[index];
+            <div>
+                @for (int i = 0; i < _purchaseOrder.Details.Count; i++)
+                {
+                    int index = i;
+                    UpdatePoDetailDto detail = _purchaseOrder.Details[index];
 
-                <div class="po-detail" @key="detail">
-                    <h3>Detail @(index + 1)</h3>
+                    <div class="po-detail" @key="detail">
+                        <h3>Detail @(index + 1)</h3>
 
-                    <div>
-                        <label>Item</label>
-                        
-                        <InputSearchableSelect
-                            TItem="GetItemDto"
-                            TValue="Guid?"
-                            @bind-Value="detail.ItemId"
-                            @bind-Value:after="() => HandleOnItemChange(detail)"
-                            InitialValueText="@(_itemNameCache.TryGetValue(
-                                                  detail.ItemId ?? Guid.Empty, out string? itemName)
-                                                  ? itemName
-                                                  : null)"
-                            Placeholder="Select an item"
-                            NullText="Select an item"
-                            AllowNull="true"
-                            PageSize="10"
-                            LoadItems="LoadItems"
-                            GetValue="@(item => item.Id)"
-                            GetText="@(item => item.Name ?? string.Empty)" />
-                
-                        <ValidationMessage For="@(() => detail.ItemId)" />
-                    </div>
+                        <div>
+                            <label for="@($"input_item_{index}")">Item</label>
+                            
+                            <InputSearchableSelect
+                                Id="@($"input_item_{index}")"
+                                TItem="GetItemDto"
+                                TValue="Guid?"
+                                @bind-Value="detail.ItemId"
+                                @bind-Value:after="() => HandleOnItemChangeAsync(detail)"
+                                InitialValueText="@(_itemNameCache.TryGetValue(
+                                                      detail.ItemId ?? Guid.Empty,
+                                                      out string? itemName) 
+                                                      ? itemName
+                                                      : null)"
+                                Placeholder="Select an item"
+                                NullText="Select an item"
+                                AllowNull="true"
+                                PageSize="10"
+                                LoadItems="LoadItemsAsync"
+                                GetValue="@(item => item.Id)"
+                                GetText="@(item => item.Name ?? string.Empty)" />
                     
-                    <div>
-                        <label>Quantity</label>
-                        <InputNumber @bind-Value="detail.Quantity" />
-                        <ValidationMessage For="@(() => detail.Quantity)" />
-                    </div>
-                    
-                    <div>
-                        <label>Unit Price</label>
-                        <InputNumber @bind-Value="detail.UnitPrice" />
-                        <ValidationMessage For="@(() => detail.UnitPrice)" />
-                    </div>
+                            <ValidationMessage For="@(() => detail.ItemId)" />
+                        </div>
+                        <div>
+                            <label for="@($"input_item_quantity_{index}")">
+                                Quantity
+                            </label>
+                            <InputNumberOnInput @bind-Value="detail.Quantity"
+                                                @bind-Value:after="OnFormChangedAsync"
+                                                id="@($"input_item_quantity_{index}")" />
+                            <ValidationMessage For="@(() => detail.Quantity)" />
+                        </div>
+                        <div>
+                            <label for="@($"input_item_unit_price_{index}")">
+                                Unit Price
+                            </label>
+                            <InputNumberOnInput @bind-Value="detail.UnitPrice"
+                                                @bind-Value:after="OnFormChangedAsync"
+                                                id="@($"input_item_unit_price_{index}")" />
+                            <ValidationMessage For="@(() => detail.UnitPrice)" />
+                        </div>
 
-                    @if (PurchaseOrder.Details.Count > 1)
-                    {
-                        <button type="button" @onclick="() => RemoveDetail(detail)">
-                            Remove
-                        </button>
-                    }
-                </div>
-            }
+                        @if (_purchaseOrder.Details.Count > 1)
+                        {
+                            <button type="button" @onclick="() => RemoveDetail(detail)">
+                                Remove
+                            </button>
+                        }
+                    </div>
+                }
 
-            <button type="button" @onclick="AddDetail">
-                +
-            </button>
+                <button type="button" @onclick="AddDetail">
+                    +
+                </button>
+            </div>
         }
         
-        <button type="submit">Submit</button>
+        <button type="submit"
+                class="btn btn-primary"
+                disabled="@(_isSubmitting || !_hasUnsavedChanges)">
+            @(_isSubmitting ? "Submitting..." : "Submit")
+        </button>
+        <ValidationSummary />
     </EditForm>
     
     @if (!string.IsNullOrEmpty(_successMessage))
@@ -148,26 +177,53 @@ else
     <p>Loading...</p>
 }
 
+@if (_errorMessages.Count > 0)
+{
+    <div class="alert alert-danger mt-3" role="alert">
+        <ul class="mb-0">
+            @foreach (string error in _errorMessages)
+            {
+                <li>@error</li>
+            }
+        </ul>
+    </div>
+}
+
+<NavigationLock OnBeforeInternalNavigation="OnBeforeInternalNavigationAsync" />
+
 @code {
-    private string? _initialSupplierText;
+    private UpdatePurchaseOrderDto? _purchaseOrder;
+    
+    private UpdatePurchaseOrderDto? _originalPurchaseOrder;
+    
     private readonly Dictionary<Guid, string> _itemNameCache = new();
-    private readonly DateTimeZone _userTimeZone = DateTimeZoneProviders.Tzdb.GetSystemDefault();
+    
+    private readonly DateTimeZone _userTimeZone =
+        DateTimeZoneProviders.Tzdb.GetSystemDefault();
+    
+    private readonly CancellationTokenSource _pageCts = new();
+    
+    private string? _initialSupplierText;
+    
+    private bool _hasUnsavedChanges;
+    
+    private bool _isSubmitting;
+    private bool _disposed;
+    
     private string? _successMessage;
+    private IReadOnlyList<string> _errorMessages = [];
     
     [Parameter]
     public required Guid PurchaseOrderId { get; set; }
     
-    [PersistentState]
-    public UpdatePurchaseOrderDto? PurchaseOrder { get; set; }
-    
     private DateOnly? DateOrderedLocal
     {
-        get => PurchaseOrder?.DateOrdered?
+        get => _purchaseOrder?.DateOrdered?
             .InZone(_userTimeZone)
             .Date
             .ToDateOnly();
 
-        set => PurchaseOrder?.DateOrdered = value is null
+        set => _purchaseOrder?.DateOrdered = value is null
             ? null
             : LocalDate.FromDateOnly(value.Value)
                 .AtMidnight()
@@ -177,12 +233,12 @@ else
     
     private DateOnly? DateRequiredLocal
     {
-        get => PurchaseOrder?.DateRequired?
+        get => _purchaseOrder?.DateRequired?
             .InZone(_userTimeZone)
             .Date
             .ToDateOnly();
 
-        set => PurchaseOrder?.DateRequired = value is null
+        set => _purchaseOrder?.DateRequired = value is null
             ? null
             : LocalDate.FromDateOnly(value.Value)
                 .AtMidnight()
@@ -192,12 +248,12 @@ else
     
     private DateOnly? DateShippedLocal
     {
-        get => PurchaseOrder?.DateShipped?
+        get => _purchaseOrder?.DateShipped?
             .InZone(_userTimeZone)
             .Date
             .ToDateOnly();
 
-        set => PurchaseOrder?.DateShipped = value is null
+        set => _purchaseOrder?.DateShipped = value is null
             ? null
             : LocalDate.FromDateOnly(value.Value)
                 .AtMidnight()
@@ -207,45 +263,60 @@ else
     
     protected override async Task OnInitializedAsync()
     {
-        if (PurchaseOrder is null)
+        if (_disposed)
         {
-            GetPurchaseOrderDto? purchaseOrderResult =
-                (await PurchaseOrderService.GetPurchaseOrderByIdAsync(PurchaseOrderId)).Value;
+            return;
+        }
+        
+        CancellationToken cancellationToken = _pageCts.Token;
+        
+        try
+        {
+            Result<GetPurchaseOrderDto> result = await PurchaseOrderService
+                .GetPurchaseOrderByIdAsync(PurchaseOrderId, cancellationToken);
             
-            if (purchaseOrderResult is null)
+            cancellationToken.ThrowIfCancellationRequested();
+            
+            if (!result.IsSuccess || result.Value is null)
             {
                 Navigation.NotFound();
                 return;
             }
             
-            PurchaseOrder = new()
+            _purchaseOrder = new()
             {
-                InvoiceNumber =  purchaseOrderResult.InvoiceNumber,
-                SupplierId = purchaseOrderResult.SupplierId,
-                Status = purchaseOrderResult.Status,
-                DateOrdered = purchaseOrderResult.DateOrdered,
-                DateRequired = purchaseOrderResult.DateRequired,
-                DateShipped = purchaseOrderResult.DateShipped
+                InvoiceNumber =  result.Value.InvoiceNumber,
+                SupplierId = result.Value.SupplierId,
+                Status = result.Value.Status,
+                Details = new List<UpdatePoDetailDto>(),
+                DateOrdered = result.Value.DateOrdered,
+                DateRequired = result.Value.DateRequired,
+                DateShipped = result.Value.DateShipped
             };
             
-            GetSupplierDto? supplier = (await SupplierService
-                .GetSupplierByIdAsync(purchaseOrderResult.SupplierId ?? Guid.Empty)).Value;
-            if (supplier is not null)
+            _originalPurchaseOrder = new()
             {
-                _initialSupplierText = supplier.Name;
-            }
-        }
-        
-        if (PurchaseOrder is not null && PurchaseOrder.Details is null)
-        {
-            PurchaseOrder.Details = new List<UpdatePoDetailDto>();
+                InvoiceNumber =  result.Value.InvoiceNumber,
+                SupplierId = result.Value.SupplierId,
+                Status = result.Value.Status,
+                Details = new List<UpdatePoDetailDto>(),
+                DateOrdered = result.Value.DateOrdered,
+                DateRequired = result.Value.DateRequired,
+                DateShipped = result.Value.DateShipped
+            };
+            
+            Result<GetSupplierDto> supplierResult = await SupplierService
+                .GetSupplierByIdAsync(result.Value.SupplierId ?? Guid.Empty, cancellationToken);
+            
+            _initialSupplierText = supplierResult.Value?.Name;
             
             Result<GetManyPoDetailsDto> poDetailsResult = await PurchaseOrderService
-                .GetPoDetailsAsync(PurchaseOrderId);
+                .GetPoDetailsAsync(PurchaseOrderId, cancellationToken: cancellationToken);
 
-            foreach (GetPoDetailDto poDetail in poDetailsResult.Value?.PoDetails ?? Array.Empty<GetPoDetailDto>())
+            foreach (GetPoDetailDto poDetail in poDetailsResult.Value?.PoDetails
+                                                ?? Array.Empty<GetPoDetailDto>())
             {
-                PurchaseOrder.Details.Add(new UpdatePoDetailDto
+                _purchaseOrder.Details.Add(new UpdatePoDetailDto
                 {
                     PurchaseOrderId = Guid.Empty,
                     LineSequence =  poDetail.LineSequence,
@@ -257,141 +328,404 @@ else
                 if (!_itemNameCache.ContainsKey(poDetail.ItemId ?? Guid.Empty))
                 {
                     Result<GetItemDto> item = await InventoryService
-                        .GetItemByIdAsync(poDetail.ItemId ?? Guid.Empty);
+                        .GetItemByIdAsync(poDetail.ItemId ?? Guid.Empty, cancellationToken);
 
                     if (item.IsSuccess)
                     {
-                        _itemNameCache[poDetail.ItemId ?? Guid.Empty] = item.Value?.Name ?? string.Empty;
+                        _itemNameCache[poDetail.ItemId ?? Guid.Empty] =
+                            item.Value?.Name ?? string.Empty;
                     }
                 }
+            }
+            
+            _originalPurchaseOrder.Details = _purchaseOrder.Details
+                .Select(x => new UpdatePoDetailDto
+                {
+                    PurchaseOrderId = x.PurchaseOrderId,
+                    LineSequence = x.LineSequence,
+                    ItemId = x.ItemId,
+                    Quantity = x.Quantity,
+                    UnitPrice = x.UnitPrice
+                })
+                .ToList();
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Expected cancellation.
+        }
+        catch (Exception)
+        {
+            if (!_disposed)
+            {
+                Navigation.NotFound();
+            }
+        }
+    }
+    
+    private async Task HandleSubmitAsync()
+    {
+        if (_isSubmitting || !_hasUnsavedChanges || _disposed)
+        {
+            return;
+        }
+        
+        if (_purchaseOrder is null || _purchaseOrder.Details?.Count <= 0)
+        {
+            return;
+        }
+        
+        _isSubmitting = true;
+        
+        _successMessage = null;
+        _errorMessages = [];
+        
+        CancellationToken cancellationToken = _pageCts.Token;
+
+        try
+        {
+            await UnsavedChanges.SetDirtyAsync(true);
+            
+            Result<GetPurchaseOrderDto> result = await PurchaseOrderService
+                .UpdatePurchaseOrderAsync(PurchaseOrderId, _purchaseOrder, cancellationToken);
+
+            if (result.IsSuccess)
+            {
+                _hasUnsavedChanges = false;
+                
+                await UnsavedChanges.SetDirtyAsync(false);
+                
+                _originalPurchaseOrder?.InvoiceNumber = _purchaseOrder.InvoiceNumber;
+                _originalPurchaseOrder?.SupplierId = _purchaseOrder.SupplierId;
+                _originalPurchaseOrder?.Details = _purchaseOrder?.Details?
+                    .Select(x => new UpdatePoDetailDto
+                    {
+                        PurchaseOrderId = x.PurchaseOrderId,
+                        LineSequence = x.LineSequence,
+                        ItemId = x.ItemId,
+                        Quantity = x.Quantity,
+                        UnitPrice = x.UnitPrice
+                    })
+                    .ToList();
+                _originalPurchaseOrder?.DateOrdered = _purchaseOrder?.DateOrdered;
+                _originalPurchaseOrder?.DateRequired = _purchaseOrder?.DateRequired;
+                _originalPurchaseOrder?.DateShipped = _purchaseOrder?.DateShipped;
+                
+                _successMessage = "Purchase order successfully updated.";
+            }
+            else
+            {
+                _errorMessages = result.Errors;
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Expected cancellation.
+        }
+        catch (Exception)
+        {
+            if (!_disposed)
+            {
+                _errorMessages =
+                [
+                    "An unexpected error occurred while updating purchase order."
+                ];
+            }
+        }
+        finally
+        {
+            if (!_disposed)
+            {
+                _isSubmitting = false;
+                
+                await UnsavedChanges.SetDirtyAsync(
+                    _hasUnsavedChanges
+                );
             }
         }
     }
     
     private async Task<InputSearchableSelect<GetSupplierDto, Guid?>.PagedResult<GetSupplierDto>>
-        LoadSuppliers(
+        LoadSuppliersAsync(
             string? search,
             int pageNumber,
             int pageSize,
             CancellationToken cancellationToken)
     {
-        Result<GetManySuppliersDto> result =
-            await SupplierService.GetManySuppliersAsync(
-                search,
-                pageNumber,
-                pageSize,
-                cancellationToken: cancellationToken);
+        using CancellationTokenSource linkedCts = CancellationTokenSource
+            .CreateLinkedTokenSource(cancellationToken, _pageCts.Token);
+        
+        CancellationToken ct = linkedCts.Token;
 
-        if (!result.IsSuccess || result.Value?.Suppliers is null)
+        try
         {
+            Result<GetManySuppliersDto> result =
+                await SupplierService.GetManySuppliersAsync(
+                    search,
+                    pageNumber,
+                    pageSize,
+                    cancellationToken: ct);
+            
+            ct.ThrowIfCancellationRequested();
+
+            if (!result.IsSuccess || result.Value?.Suppliers is null)
+            {
+                return new()
+                {
+                    Items = [],
+                    HasMore = false
+                };
+            }
+
+            GetManySuppliersDto resultValue = result.Value;
+
+            bool hasMore = resultValue.PageNumber * resultValue.PageSize < resultValue.TotalCount;
+
             return new()
             {
-                Items = [],
-                HasMore = false
+                Items = resultValue.Suppliers ?? [],
+                HasMore = hasMore
             };
         }
-
-        GetManySuppliersDto payload = result.Value;
-
-        bool hasMore = payload.PageNumber * payload.PageSize < payload.TotalCount;
-
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Expected cancellation.
+        }
+        catch (Exception)
+        {
+            // Ignore.
+        }
+        
         return new()
         {
-            Items = payload.Suppliers ?? [],
-            HasMore = hasMore
+            Items = [],
+            HasMore = false
         };
     }
     
     private async Task<InputSearchableSelect<GetItemDto, Guid?>.PagedResult<GetItemDto>>
-        LoadItems(
+        LoadItemsAsync(
             string? search,
             int pageNumber,
             int pageSize,
             CancellationToken cancellationToken)
     {
-        Result<GetManyItemsDto> result =
-            await InventoryService.GetManyItemsAsync(
-                search,
-                pageNumber,
-                pageSize,
-                cancellationToken: cancellationToken);
+        using CancellationTokenSource linkedCts = CancellationTokenSource
+            .CreateLinkedTokenSource(cancellationToken, _pageCts.Token);
+        
+        CancellationToken ct = linkedCts.Token;
 
-        if (!result.IsSuccess || result.Value?.Items is null)
+        try
         {
+            Result<GetManyItemsDto> result =
+                await InventoryService.GetManyItemsAsync(
+                    search,
+                    pageNumber,
+                    pageSize,
+                    cancellationToken: ct);
+            
+            ct.ThrowIfCancellationRequested();
+
+            if (!result.IsSuccess || result.Value?.Items is null)
+            {
+                return new()
+                {
+                    Items = [],
+                    HasMore = false
+                };
+            }
+
+            GetManyItemsDto resultValue = result.Value;
+
+            bool hasMore = resultValue.PageNumber * resultValue.PageSize < resultValue.TotalCount;
+
             return new()
             {
-                Items = [],
-                HasMore = false
+                Items = resultValue.Items ?? [],
+                HasMore = hasMore
             };
         }
-
-        GetManyItemsDto payload = result.Value;
-
-        bool hasMore = payload.PageNumber * payload.PageSize < payload.TotalCount;
-
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Expected cancellation.
+        }
+        catch (Exception)
+        {
+            // Ignore.
+        }
+        
         return new()
         {
-            Items = payload.Items ?? [],
-            HasMore = hasMore
+            Items = [],
+            HasMore = false
         };
     }
     
     private void AddDetail()
     {
-        if (PurchaseOrder?.Details is not null)
+        if (_purchaseOrder?.Details is not null)
         {
-            PurchaseOrder.Details.Add(new UpdatePoDetailDto
+            _purchaseOrder.Details.Add(new UpdatePoDetailDto
             {
                 PurchaseOrderId = Guid.Empty,
-                LineSequence = PurchaseOrder.Details.Count + 1,
+                LineSequence = _purchaseOrder.Details.Count + 1,
             });
+            
+            _ = OnFormChangedAsync();
         }
     }
 
     private void RemoveDetail(UpdatePoDetailDto detail)
     {
-        if (PurchaseOrder?.Details is not null)
+        if (_purchaseOrder?.Details is not null)
         {
-            if (PurchaseOrder.Details.Count <= 1)
+            if (_purchaseOrder.Details.Count <= 1)
             {
                 return;
             }
 
-            PurchaseOrder.Details.Remove(detail);
+            _purchaseOrder.Details.Remove(detail);
             
-            for (int i = 0; i < PurchaseOrder.Details.Count; i++)
+            for (int i = 0; i < _purchaseOrder.Details.Count; i++)
             {
-                PurchaseOrder.Details[i].LineSequence = i + 1;
+                _purchaseOrder.Details[i].LineSequence = i + 1;
             }
+            
+            _ = OnFormChangedAsync();
         }
     }
     
-    private async Task HandleOnItemChange(UpdatePoDetailDto detail)
+    private async Task HandleOnItemChangeAsync(UpdatePoDetailDto detail)
     {
-        GetItemDto? item = (await InventoryService
-            .GetItemByIdAsync(detail.ItemId ?? Guid.Empty)).Value;
-
-        if (item != null)
+        if (_disposed)
         {
-            detail.UnitPrice = item.CostPrice;
+            return;
+        }
+        
+        CancellationToken cancellationToken = _pageCts.Token;
+
+        try
+        {
+            Result<GetItemDto> result = await InventoryService
+                .GetItemByIdAsync(detail.ItemId ?? Guid.Empty, cancellationToken);
+            
+            cancellationToken.ThrowIfCancellationRequested();
+
+            detail.UnitPrice = result.Value?.RetailPrice;
+        
+            await OnFormChangedAsync();
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Expected cancellation.
+        }
+        catch (Exception)
+        {
+            detail.UnitPrice = null;
         }
     }
     
-    private async Task HandleSubmit()
+    private async Task OnFormChangedAsync()
     {
-        if (PurchaseOrder is not null && PurchaseOrder.Details is not null)
+        if (_disposed)
         {
-            Result<GetPurchaseOrderDto> result = await PurchaseOrderService
-                .UpdatePurchaseOrderAsync(PurchaseOrderId, PurchaseOrder);
+            return;
+        }
 
-            if (result.IsSuccess)
+        _hasUnsavedChanges =
+            Normalize.String(_purchaseOrder?.InvoiceNumber) !=
+            Normalize.String(_originalPurchaseOrder?.InvoiceNumber) ||
+            Normalize.Guid(_purchaseOrder?.SupplierId) !=
+            Normalize.Guid(_originalPurchaseOrder?.SupplierId) ||
+            _purchaseOrder?.DateOrdered !=
+            _originalPurchaseOrder?.DateOrdered ||
+            _purchaseOrder?.DateRequired !=
+            _originalPurchaseOrder?.DateRequired ||
+            _purchaseOrder?.DateShipped !=
+            _originalPurchaseOrder?.DateShipped ||
+            !(_purchaseOrder?.Details ?? Enumerable.Empty<UpdatePoDetailDto>())
+                .OrderBy(x => x.LineSequence)
+                .SequenceEqual(
+                    (_originalPurchaseOrder?.Details ?? Enumerable.Empty<UpdatePoDetailDto>())
+                    .OrderBy(x => x.LineSequence),
+                    new UpdatePoDetailDtoComparer());
+        
+        await UnsavedChanges.SetDirtyAsync(_hasUnsavedChanges || _isSubmitting);
+    }
+    
+    private async Task OnBeforeInternalNavigationAsync(LocationChangingContext context)
+    {
+        if (_disposed && !await UnsavedChanges.IsDirtyAsync())
+        {
+            return;
+        }
+
+        bool confirmed =
+            await UnsavedChanges.ConfirmNavigationAsync();
+
+        if (!confirmed)
+        {
+            context.PreventNavigation();
+            return;
+        }
+
+        await UnsavedChanges.SetDirtyAsync(false);
+    }
+    
+    public async ValueTask DisposeAsync()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+
+        _pageCts.Cancel();
+        _pageCts.Dispose();
+
+        try
+        {
+            await UnsavedChanges.SetDirtyAsync(false);
+        }
+        catch (JSDisconnectedException)
+        {
+            // The Blazor Server circuit has disconnected.
+        }
+        catch (InvalidOperationException)
+        {
+            // JavaScript interop is unavailable during static rendering.
+        }
+    }
+    
+    private sealed class UpdatePoDetailDtoComparer : IEqualityComparer<UpdatePoDetailDto>
+    {
+        public bool Equals(UpdatePoDetailDto? x, UpdatePoDetailDto? y)
+        {
+            if (ReferenceEquals(x, y))
             {
-                _successMessage = $"Purchase order successfully updated";
+                return true;
             }
-            else
+
+            if (x is null || y is null)
             {
-                _successMessage = null;
+                return false;
             }
+
+            return Normalize.Guid(x.PurchaseOrderId) == Normalize.Guid(y.PurchaseOrderId)
+                   && x.LineSequence == y.LineSequence
+                   && Normalize.Guid(x.ItemId) == Normalize.Guid(y.ItemId)
+                   && x.Quantity == y.Quantity
+                   && x.UnitPrice == y.UnitPrice;
+        }
+
+        public int GetHashCode(UpdatePoDetailDto obj)
+        {
+            return HashCode.Combine(
+                obj.PurchaseOrderId,
+                obj.LineSequence,
+                obj.ItemId,
+                obj.Quantity,
+                obj.UnitPrice);
         }
     }
 }

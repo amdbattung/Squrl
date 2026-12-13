@@ -1,4 +1,5 @@
-﻿using Squrl.App.Common;
+﻿using System.Runtime.ExceptionServices;
+using Squrl.App.Common;
 using Squrl.App.Enums;
 using Squrl.App.Features.Items.DTOs;
 
@@ -9,8 +10,7 @@ public sealed class InventoryLoggingDecorator : IInventoryService
     private readonly IInventoryService _inventoryService;
     private readonly ILogger<InventoryLoggingDecorator> _logger;
 
-    public InventoryLoggingDecorator(
-        IInventoryService inventoryService,
+    public InventoryLoggingDecorator(IInventoryService inventoryService,
         ILogger<InventoryLoggingDecorator> logger)
     {
         _inventoryService = inventoryService;
@@ -34,6 +34,10 @@ public sealed class InventoryLoggingDecorator : IInventoryService
                 pageSize,
                 orderDirection,
                 cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception e)
         {
@@ -63,15 +67,33 @@ public sealed class InventoryLoggingDecorator : IInventoryService
             case FailureType.Unexpected:
                 _logger.LogError(result.Exception,
                     "Get Many Items Request: Unhandled exception.");
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to retrieve items, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to retrieve items, something went wrong."))
+                    .Throw();
+
+                break;
 
             default:
                 _logger.LogError(result.Exception,
                     "Get Many Items Request: Unhandled failure type {FailureType}.",
                     Enum.GetName(result.FailureType ?? FailureType.Exception));
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to retrieve items, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to retrieve items, something went wrong."))
+                    .Throw();
+
+                break;
         }
         
         return result;
@@ -87,6 +109,10 @@ public sealed class InventoryLoggingDecorator : IInventoryService
         try
         {
             result = await _inventoryService.CreateItemAsync(item, photo, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception e)
         {
@@ -116,15 +142,33 @@ public sealed class InventoryLoggingDecorator : IInventoryService
             case FailureType.Unexpected:
                 _logger.LogError(result.Exception,
                     "Create Item Request: unhandled exception.");
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to create item, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to create item, something went wrong."))
+                    .Throw();
+
+                break;
                 
             default:
                 _logger.LogError(result.Exception,
                     "Create Item Request: unhandled failure type {FailureType}.",
                     Enum.GetName(result.FailureType ?? FailureType.Exception));
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to create item, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to create item, something went wrong."))
+                    .Throw();
+
+                break;
         }
     
         return result;
@@ -137,6 +181,10 @@ public sealed class InventoryLoggingDecorator : IInventoryService
         try
         {
             result = await _inventoryService.GetItemByIdAsync(id, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception e)
         {
@@ -166,15 +214,33 @@ public sealed class InventoryLoggingDecorator : IInventoryService
             case FailureType.Unexpected:
                 _logger.LogError(result.Exception,
                     "Get Item By ID Request: unhandled exception.");
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to retrieve item, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to retrieve item, something went wrong."))
+                    .Throw();
+
+                break;
                 
             default:
                 _logger.LogError(result.Exception,
                     "Get Item By ID Request: unhandled failure type {FailureType}.",
                     Enum.GetName(result.FailureType ?? FailureType.Exception));
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to retrieve item, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to retrieve item, something went wrong."))
+                    .Throw();
+
+                break;
         }
         
         return result;
@@ -191,6 +257,10 @@ public sealed class InventoryLoggingDecorator : IInventoryService
         try
         {
             result = await _inventoryService.UpdateItemAsync(id, item, photo, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception e)
         {
@@ -220,15 +290,33 @@ public sealed class InventoryLoggingDecorator : IInventoryService
             case FailureType.Unexpected:
                 _logger.LogError(result.Exception,
                     "Update Item Request: unhandled exception.");
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to update item, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to update item, something went wrong."))
+                    .Throw();
+
+                break;
                 
             default:
                 _logger.LogError(result.Exception,
                     "Update Item Request: unhandled failure type {FailureType}.",
                     Enum.GetName(result.FailureType ?? FailureType.Exception));
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to update item, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to update item, something went wrong."))
+                    .Throw();
+
+                break;
         }
         
         return result;
@@ -241,6 +329,10 @@ public sealed class InventoryLoggingDecorator : IInventoryService
         try
         {
             result = await _inventoryService.DeleteItemAsync(id, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception e)
         {
@@ -270,15 +362,33 @@ public sealed class InventoryLoggingDecorator : IInventoryService
             case FailureType.Unexpected:
                 _logger.LogError(result.Exception,
                     "Delete Item Request: unhandled exception.");
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to delete item, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to delete item, something went wrong."))
+                    .Throw();
+
+                break;
                 
             default:
                 _logger.LogError(result.Exception,
                     "Delete Item Request: unhandled failure type {FailureType}.",
                     Enum.GetName(result.FailureType ?? FailureType.Exception));
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to delete item, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to delete item, something went wrong."))
+                    .Throw();
+
+                break;
         }
         
         return result;
@@ -291,6 +401,10 @@ public sealed class InventoryLoggingDecorator : IInventoryService
         try
         {
             result = await _inventoryService.AddStocksAsync(itemId, quantity, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception e)
         {
@@ -321,15 +435,33 @@ public sealed class InventoryLoggingDecorator : IInventoryService
             case FailureType.Unexpected:
                 _logger.LogError(result.Exception,
                     "Add Stocks Request: unhandled exception.");
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to add stocks, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to add stocks, something went wrong."))
+                    .Throw();
+
+                break;
                 
             default:
                 _logger.LogError(result.Exception,
                     "Add Stocks Request: unhandled failure type {FailureType}.",
                     Enum.GetName(result.FailureType ?? FailureType.Exception));
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to add stocks, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to add stocks, something went wrong."))
+                    .Throw();
+
+                break;
         }
         
         return result;
@@ -342,6 +474,10 @@ public sealed class InventoryLoggingDecorator : IInventoryService
         try
         {
             result = await _inventoryService.RemoveStocksAsync(itemId, quantity, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception e)
         {
@@ -372,15 +508,33 @@ public sealed class InventoryLoggingDecorator : IInventoryService
             case FailureType.Unexpected:
                 _logger.LogError(result.Exception,
                     "Remove Stocks Request: unhandled exception.");
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to remove stocks, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to remove stocks, something went wrong."))
+                    .Throw();
+
+                break;
                 
             default:
                 _logger.LogError(result.Exception,
                     "Remove Stocks Request: unhandled failure type {FailureType}.",
                     Enum.GetName(result.FailureType ?? FailureType.Exception));
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to remove stocks, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to remove stocks, something went wrong."))
+                    .Throw();
+
+                break;
         }
         
         return result;
@@ -393,6 +547,10 @@ public sealed class InventoryLoggingDecorator : IInventoryService
         try
         {
             result = await _inventoryService.DynamicStockUpdateAsync(itemId, quantity, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception e)
         {
@@ -422,15 +580,33 @@ public sealed class InventoryLoggingDecorator : IInventoryService
             case FailureType.Unexpected:
                 _logger.LogError(result.Exception,
                     "Update Stocks Request: unhandled exception.");
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to update stocks, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to update stocks, something went wrong."))
+                    .Throw();
+
+                break;
                 
             default:
                 _logger.LogError(result.Exception,
                     "Update Stocks Request: unhandled failure type {FailureType}.",
                     Enum.GetName(result.FailureType ?? FailureType.Exception));
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to update stocks, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to update stocks, something went wrong."))
+                    .Throw();
+
+                break;
         }
         
         return result;
@@ -443,6 +619,10 @@ public sealed class InventoryLoggingDecorator : IInventoryService
         try
         {
             result = await _inventoryService.ExportItemsAsCsvAsync(destination, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception e)
         {
@@ -471,15 +651,33 @@ public sealed class InventoryLoggingDecorator : IInventoryService
             case FailureType.Unexpected:
                 _logger.LogError(result.Exception,
                     "Export Items As CSV Request: unhandled exception.");
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to export items, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to export items, something went wrong."))
+                    .Throw();
+
+                break;
                 
             default:
                 _logger.LogError(result.Exception,
                     "Export Items As CSV Request: unhandled failure type {FailureType}.",
                     Enum.GetName(result.FailureType ?? FailureType.Exception));
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to export items, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to export items, something went wrong."))
+                    .Throw();
+
+                break;
         }
         
         return result;
@@ -492,6 +690,10 @@ public sealed class InventoryLoggingDecorator : IInventoryService
         try
         {
             result = await _inventoryService.ExportItemsAsExcelAsync(destination, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception e)
         {
@@ -520,15 +722,33 @@ public sealed class InventoryLoggingDecorator : IInventoryService
             case FailureType.Unexpected:
                 _logger.LogError(result.Exception,
                     "Export Items As Excel Request: unhandled exception.");
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to export items, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to export items, something went wrong."))
+                    .Throw();
+
+                break;
                 
             default:
                 _logger.LogError(result.Exception,
                     "Export Items As Excel Request: unhandled failure type {FailureType}.",
                     Enum.GetName(result.FailureType ?? FailureType.Exception));
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to export items, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to export items, something went wrong."))
+                    .Throw();
+
+                break;
         }
         
         return result;

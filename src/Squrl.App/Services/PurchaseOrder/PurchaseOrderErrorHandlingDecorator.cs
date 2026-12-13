@@ -47,7 +47,7 @@ public sealed class PurchaseOrderErrorHandlingDecorator : IPurchaseOrderService
                 ? result
                 : result.WithoutException();
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
@@ -70,7 +70,7 @@ public sealed class PurchaseOrderErrorHandlingDecorator : IPurchaseOrderService
                 ? result
                 : result.WithoutException();
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
@@ -93,7 +93,7 @@ public sealed class PurchaseOrderErrorHandlingDecorator : IPurchaseOrderService
                 ? result
                 : result.WithoutException();
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
@@ -119,7 +119,7 @@ public sealed class PurchaseOrderErrorHandlingDecorator : IPurchaseOrderService
                 ? result
                 : result.WithoutException();
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
@@ -142,7 +142,7 @@ public sealed class PurchaseOrderErrorHandlingDecorator : IPurchaseOrderService
                 ? result
                 : result.WithoutException();
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
@@ -168,7 +168,7 @@ public sealed class PurchaseOrderErrorHandlingDecorator : IPurchaseOrderService
                 ? result
                 : result.WithoutException();
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
@@ -191,7 +191,7 @@ public sealed class PurchaseOrderErrorHandlingDecorator : IPurchaseOrderService
                 ? result
                 : result.WithoutException();
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
@@ -214,7 +214,7 @@ public sealed class PurchaseOrderErrorHandlingDecorator : IPurchaseOrderService
                 ? result
                 : result.WithoutException();
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
@@ -237,7 +237,7 @@ public sealed class PurchaseOrderErrorHandlingDecorator : IPurchaseOrderService
                 ? result
                 : result.WithoutException();
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
@@ -260,7 +260,7 @@ public sealed class PurchaseOrderErrorHandlingDecorator : IPurchaseOrderService
                 ? result
                 : result.WithoutException();
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
@@ -283,7 +283,7 @@ public sealed class PurchaseOrderErrorHandlingDecorator : IPurchaseOrderService
                 ? result
                 : result.WithoutException();
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
@@ -306,7 +306,7 @@ public sealed class PurchaseOrderErrorHandlingDecorator : IPurchaseOrderService
                 ? result
                 : result.WithoutException();
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
@@ -329,7 +329,7 @@ public sealed class PurchaseOrderErrorHandlingDecorator : IPurchaseOrderService
                 ? result
                 : result.WithoutException();
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
@@ -352,7 +352,7 @@ public sealed class PurchaseOrderErrorHandlingDecorator : IPurchaseOrderService
                 ? result
                 : result.WithoutException();
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
@@ -375,7 +375,7 @@ public sealed class PurchaseOrderErrorHandlingDecorator : IPurchaseOrderService
                 ? result
                 : result.WithoutException();
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
@@ -398,7 +398,7 @@ public sealed class PurchaseOrderErrorHandlingDecorator : IPurchaseOrderService
                 ? result
                 : result.WithoutException();
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
@@ -421,7 +421,7 @@ public sealed class PurchaseOrderErrorHandlingDecorator : IPurchaseOrderService
                 ? result
                 : result.WithoutException();
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
@@ -445,7 +445,7 @@ public sealed class PurchaseOrderErrorHandlingDecorator : IPurchaseOrderService
                 ? result
                 : result.WithoutException();
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }

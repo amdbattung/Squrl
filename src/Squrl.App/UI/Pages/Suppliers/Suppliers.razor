@@ -237,6 +237,7 @@
     {
         if (_isDeleting || _isExportingToCsv || _isExportingToExcel || _disposed)
         {
+            _showDeleteConfirmationModal = false;
             return;
         }
 

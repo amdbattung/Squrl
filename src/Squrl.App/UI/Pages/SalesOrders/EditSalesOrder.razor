@@ -38,7 +38,7 @@
         
         <hr />
         
-        <h2>Sales Order Details</h2>
+        <h2>Details</h2>
         
         @if (_salesOrder.Details is not null)
         {
@@ -76,7 +76,9 @@
                         </div>
                         
                         <div>
-                            <label for="@($"input_item_quantity_{index}")">Quantity</label>
+                            <label for="@($"input_item_quantity_{index}")">
+                                Quantity
+                            </label>
                             <InputNumberOnInput @bind-Value="detail.Quantity"
                                                 @bind-Value:after="OnFormChangedAsync"
                                                 id="@($"input_item_quantity_{index}")" />
@@ -84,7 +86,9 @@
                         </div>
                         
                         <div>
-                            <label for="@($"input_item_unit_price_{index}")">Unit Price</label>
+                            <label for="@($"input_item_unit_price_{index}")">
+                                Unit Price
+                            </label>
                             <InputNumberOnInput @bind-Value="detail.UnitPrice"
                                                 @bind-Value:after="OnFormChangedAsync"
                                                 id="@($"input_item_unit_price_{index}")" />
@@ -220,7 +224,7 @@ else
                 .GetSoDetailsAsync(SalesOrderId, cancellationToken: cancellationToken);
 
             foreach (GetSoDetailDto soDetail in soDetailsResult.Value?.SoDetails
-                ?? Array.Empty<GetSoDetailDto>())
+                                                ?? Array.Empty<GetSoDetailDto>())
             {
                 _salesOrder.Details.Add(new UpdateSoDetailDto
                 {
@@ -234,7 +238,7 @@ else
                 if (!_itemNameCache.ContainsKey(soDetail.ItemId ?? Guid.Empty))
                 {
                     Result<GetItemDto> item = await InventoryService
-                        .GetItemByIdAsync(soDetail.ItemId ?? Guid.Empty, cancellationToken);
+                        .GetItemByIdAsync(soDetail.ItemId ?? Guid.Empty,cancellationToken);
 
                     if (item.IsSuccess)
                     {
@@ -275,7 +279,7 @@ else
             return;
         }
 
-        if (_salesOrder is null && _salesOrder?.Details is null)
+        if (_salesOrder is null || _salesOrder.Details?.Count <= 0)
         {
             return;
         }
@@ -314,7 +318,7 @@ else
                     .ToList();
                 _originalSalesOrder?.DateOrdered = _salesOrder?.DateOrdered;
                 
-                _successMessage = "Sales order successfully updated";
+                _successMessage = "Sales order successfully updated.";
             }
             else
             {
@@ -380,13 +384,13 @@ else
                 };
             }
 
-            GetManyItemsDto items = result.Value;
+            GetManyItemsDto resultValue = result.Value;
 
-            bool hasMore = items.PageNumber * items.PageSize < items.TotalCount;
+            bool hasMore = resultValue.PageNumber * resultValue.PageSize < resultValue.TotalCount;
 
             return new()
             {
-                Items = items.Items ?? [],
+                Items = resultValue.Items ?? [],
                 HasMore = hasMore
             };
         }
@@ -442,15 +446,32 @@ else
     
     private async Task HandleOnItemChangeAsync(UpdateSoDetailDto detail)
     {
-        GetItemDto? item = (await InventoryService
-            .GetItemByIdAsync(detail.ItemId ?? Guid.Empty)).Value;
-
-        if (item != null)
+        if (_disposed)
         {
-            detail.UnitPrice = item.RetailPrice;
+            return;
         }
         
-        await OnFormChangedAsync();
+        CancellationToken cancellationToken = _pageCts.Token;
+
+        try
+        {
+            Result<GetItemDto> result = await InventoryService
+                .GetItemByIdAsync(detail.ItemId ?? Guid.Empty, cancellationToken);
+            
+            cancellationToken.ThrowIfCancellationRequested();
+    
+            detail.UnitPrice = result.Value?.RetailPrice;
+        
+            await OnFormChangedAsync();
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Expected cancellation.
+        }
+        catch (Exception)
+        {
+            detail.UnitPrice = null;
+        }
     }
     
     private async Task OnFormChangedAsync()
@@ -479,7 +500,7 @@ else
     
     private async Task OnBeforeInternalNavigationAsync(LocationChangingContext context)
     {
-        if (_disposed || !await UnsavedChanges.IsDirtyAsync())
+        if (_disposed && !await UnsavedChanges.IsDirtyAsync())
         {
             return;
         }

@@ -1,5 +1,6 @@
 ﻿@page "/pos"
-@rendermode InteractiveServer
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@attribute [StreamRendering]
 @implements IDisposable
 @inject IPurchaseOrderService PurchaseOrderService
 @inject ISupplierService SupplierService
@@ -7,62 +8,72 @@
 
 <h1>Purchase Orders</h1>
 
-<input class="form-control"
-       placeholder="Search invoice no..."
-       value="@_searchInput"
-       @oninput="OnSearchInput" />
+<DebouncedSearch Placeholder="Search invoice..."
+                 OnSearch="ApplySearchAsync" />
 
 <InputSearchableSelect
     TItem="GetSupplierDto"
     TValue="Guid?"
     @bind-Value="_supplierFilter"
-    @bind-Value:after="HandleOnFiltersChange"
+    @bind-Value:after="ApplySupplierFilterAsync"
     Placeholder="Filter supplier"
     NullText="Select a supplier"
     AllowNull="true"
     PageSize="10"
-    LoadItems="LoadSuppliers"
+    LoadItems="LoadSuppliersAsync"
     GetValue="@(supplier => supplier.Id)"
     GetText="@(supplier => supplier.Name ?? string.Empty)" />
 
-<button class="btn btn-primary" @onclick="HandleAddPurchaseOrderButtonClick">+ New PO</button>
+<button type="button"
+        class="btn btn-primary"
+        @onclick="HandleAddPurchaseOrderButtonClick">
+    + New PO
+</button>
 
 <QuickGrid @ref="_grid"
            TGridItem="GetPurchaseOrderDto"
-           ItemsProvider="LoadPurchaseOrders"
+           ItemsProvider="LoadPurchaseOrdersAsync"
            Pagination="@_pagination">
     <PropertyColumn Title="Purchase Order" Property="p => p.Id" />
     <PropertyColumn Title="Invoice" Property="p => p.InvoiceNumber" />
     <TemplateColumn Title="Supplier">
-        @(_supplierCache.TryGetValue(context.SupplierId ?? Guid.Empty, out string? supplier)
-            ? supplier
+        @(_supplierNameCache.TryGetValue(context.SupplierId ?? Guid.Empty, out string? supplierName)
+            ? supplierName
             : "")
     </TemplateColumn>
     <PropertyColumn Property="p => p.Status" />
     <TemplateColumn Title="Date Ordered">
-        @context.DateOrdered?.InZone(_userTimeZone).Date.ToDateOnly().ToString("dd MMM yyyy")
+        @context.DateOrdered?.InZone(_userTimeZone).Date.ToDateOnly().ToString(
+            "dd MMM yyyy",
+            CultureInfo.InvariantCulture)
     </TemplateColumn>
     <TemplateColumn Title="Date Required">
-        @context.DateRequired?.InZone(_userTimeZone).Date.ToDateOnly().ToString("dd MMM yyyy")
+        @context.DateRequired?.InZone(_userTimeZone).Date.ToDateOnly().ToString(
+            "dd MMM yyyy",
+            CultureInfo.InvariantCulture)
     </TemplateColumn>
     <TemplateColumn Title="Actions">
-        <button class="btn btn-success"
+        <button type="button"
+                class="btn btn-success"
                 disabled="@(_isReceiving || _isCanceling)"
                 @onclick="@(() => HandleReceivePurchaseOrderButtonClick(context.Id ?? Guid.Empty))">
-            @(_isReceiving ? "Receiving..." : "Receive")
+            Receive
         </button>
-        <button class="btn btn-primary"
+        <button type="button"
+                class="btn btn-primary"
                 @onclick="@(() => HandleViewPurchaseOrderButtonClick(context.Id ?? Guid.Empty))">
             Details
         </button>
-        <button class="btn btn-secondary"
+        <button type="button"
+                class="btn btn-secondary"
                 @onclick="@(() => HandleEditPurchaseOrderButtonClick(context.Id ?? Guid.Empty))">
             Edit
         </button>
-        <button class="btn btn-danger"
+        <button type="button"
+                class="btn btn-danger"
                 disabled="@(_isCanceling || _isReceiving)"
                 @onclick="@(() => HandleCancelPurchaseOrderButtonClick(context.Id ?? Guid.Empty))">
-            @(_isCanceling ? "Canceling..." : "Cancel")
+            Cancel
         </button>
     </TemplateColumn>
 </QuickGrid>
@@ -89,6 +100,34 @@
     </div>
 }
 
+<Modal
+    IsVisible="@_showReceiveConfirmationModal"
+    Title="Receive Purchase Order"
+    Message="@($"Confirm proceed to receive PO '{_purchaseOrderToReceiveId}'?")"
+    Action="ModalAction.ConfirmCancel"
+    ConfirmText="Confirm"
+    CancelText="Close"
+    ConfirmButtonClass="btn-success"
+    IsBusy="@_isReceiving"
+    BusyText="Receiving..."
+    OnConfirm="ReceivePurchaseOrderAsync"
+    OnCancel="CancelReceivePurchaseOrder"
+    OnClose="CancelReceivePurchaseOrder" />
+
+<Modal
+    IsVisible="@_showCancelConfirmationModal"
+    Title="Cancel Purchase Order"
+    Message="@($"Are you sure you want to cancel PO '{_purchaseOrderToCancelId}'?")"
+    Action="ModalAction.ConfirmCancel"
+    ConfirmText="Confirm"
+    CancelText="Close"
+    ConfirmButtonClass="btn-danger"
+    IsBusy="@_isCanceling"
+    BusyText="Canceling..."
+    OnConfirm="CancelPurchaseOrderAsync"
+    OnCancel="CancelCancelPurchaseOrder"
+    OnClose="CancelCancelPurchaseOrder" />
+
 @code {
     private QuickGrid<GetPurchaseOrderDto>? _grid;
     
@@ -97,26 +136,52 @@
         ItemsPerPage = 10
     };
     
-    private readonly Dictionary<Guid, string> _supplierCache = new();
+    private readonly Dictionary<Guid, string> _supplierNameCache = new();
     
     private readonly DateTimeZone _userTimeZone = DateTimeZoneProviders.Tzdb.GetSystemDefault();
     
-    private string _searchInput = string.Empty;
     private string _search = string.Empty;
 
     private Guid? _supplierFilter;
     
+    private readonly CancellationTokenSource _pageCts = new();
+    private CancellationTokenSource? _receiveCts;
+    private CancellationTokenSource? _cancelCts;
     private readonly Debouncer _debouncer = new();
+    
+    private bool _suppressNextRender;
+    
+    private bool _showReceiveConfirmationModal;
+    private Guid _purchaseOrderToReceiveId;
+    
+    private bool _showCancelConfirmationModal;
+    private Guid _purchaseOrderToCancelId;
     
     private bool _isReceiving;
     private bool _isCanceling;
     private bool _disposed;
     
     private IReadOnlyList<string> _errorMessages = [];
-
-    private async ValueTask<GridItemsProviderResult<GetPurchaseOrderDto>> LoadPurchaseOrders(
-        GridItemsProviderRequest<GetPurchaseOrderDto> request)
+    
+    protected override bool ShouldRender()
     {
+        if (_suppressNextRender)
+        {
+            _suppressNextRender = false;
+            return false;
+        }
+
+        return true;
+    }
+
+    private async ValueTask<GridItemsProviderResult<GetPurchaseOrderDto>>
+        LoadPurchaseOrdersAsync(GridItemsProviderRequest<GetPurchaseOrderDto> request)
+    {
+        using CancellationTokenSource linkedCts = CancellationTokenSource
+            .CreateLinkedTokenSource(request.CancellationToken, _pageCts.Token);
+
+        CancellationToken cancellationToken = linkedCts.Token;
+        
         try
         {
             int pageSize = request.Count ?? _pagination.ItemsPerPage;
@@ -129,7 +194,9 @@
                     isPending: true,
                     pageNumber: pageNumber,
                     pageSize: pageSize,
-                    cancellationToken: request.CancellationToken);
+                    cancellationToken: cancellationToken);
+            
+            cancellationToken.ThrowIfCancellationRequested();
 
             if (!result.IsSuccess || result.Value?.PurchaseOrders is null)
             {
@@ -142,13 +209,18 @@
             
             foreach (GetPurchaseOrderDto purchaseOrder in result.Value.PurchaseOrders)
             {
-                if (!_supplierCache.ContainsKey(purchaseOrder.SupplierId ?? Guid.Empty))
+                if (!_supplierNameCache.ContainsKey(purchaseOrder.SupplierId ?? Guid.Empty))
                 {
-                    Result<GetSupplierDto> supplier = await SupplierService
-                        .GetSupplierByIdAsync(purchaseOrder.SupplierId ?? Guid.Empty);
+                    Result<GetSupplierDto> supplierResult = await SupplierService
+                        .GetSupplierByIdAsync(
+                            purchaseOrder.SupplierId ?? Guid.Empty,
+                            cancellationToken);
 
-                    if (supplier.IsSuccess)
-                        _supplierCache[purchaseOrder.SupplierId ?? Guid.Empty] = supplier.Value?.Name ?? "";
+                    if (supplierResult.IsSuccess)
+                    {
+                        _supplierNameCache[purchaseOrder.SupplierId ?? Guid.Empty] =
+                            supplierResult.Value?.Name ?? string.Empty;
+                    }
                 }
             }
 
@@ -158,191 +230,310 @@
                 result.Value.PurchaseOrders?.ToList() ?? [],
                 result.Value.TotalCount);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            throw;
+            // Expected cancellation.
         }
         catch (Exception)
         {
             _errorMessages = ["An unexpected error occurred while loading purchase orders."];
-
-            return GridItemsProviderResult.From(
-                Array.Empty<GetPurchaseOrderDto>(),
-                0);
         }
-    }
-    
-    private async Task OnSearchInput(ChangeEventArgs e)
-    {
-        _searchInput = e.Value?.ToString() ?? string.Empty;
-
-        await _debouncer.DebounceAsync(
-            async cancellationToken =>
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                await ApplyFiltersAsync();
-            },
-            TimeSpan.FromMilliseconds(500));
+        
+        return GridItemsProviderResult.From(
+            Array.Empty<GetPurchaseOrderDto>(),
+            0);
     }
     
     private async Task<InputSearchableSelect<GetSupplierDto, Guid?>.PagedResult<GetSupplierDto>>
-        LoadSuppliers(
+        LoadSuppliersAsync(
             string? search,
             int pageNumber,
             int pageSize,
             CancellationToken cancellationToken)
     {
-        Result<GetManySuppliersDto> result =
-            await SupplierService.GetManySuppliersAsync(
-                search,
-                pageNumber,
-                pageSize,
-                cancellationToken: cancellationToken);
+        using CancellationTokenSource linkedCts = CancellationTokenSource
+            .CreateLinkedTokenSource(cancellationToken, _pageCts.Token);
+        
+        CancellationToken ct = linkedCts.Token;
 
-        if (!result.IsSuccess || result.Value?.Suppliers is null)
+        try
         {
+            Result<GetManySuppliersDto> result =
+                await SupplierService.GetManySuppliersAsync(
+                    search,
+                    pageNumber,
+                    pageSize,
+                    cancellationToken: ct);
+            
+            ct.ThrowIfCancellationRequested();
+
+            if (!result.IsSuccess || result.Value?.Suppliers is null)
+            {
+                return new()
+                {
+                    Items = [],
+                    HasMore = false
+                };
+            }
+
+            GetManySuppliersDto resultValue = result.Value;
+
+            bool hasMore = resultValue.PageNumber * resultValue.PageSize < resultValue.TotalCount;
+
             return new()
             {
-                Items = [],
-                HasMore = false
+                Items = resultValue.Suppliers ?? [],
+                HasMore = hasMore
             };
         }
-
-        GetManySuppliersDto payload = result.Value;
-
-        bool hasMore = payload.PageNumber * payload.PageSize < payload.TotalCount;
-
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Expected cancellation.
+        }
+        catch (Exception)
+        {
+            // Ignore
+        }
+        
         return new()
         {
-            Items = payload.Suppliers ?? [],
-            HasMore = hasMore
+            Items = [],
+            HasMore = false
         };
     }
     
-    private async Task HandleOnFiltersChange()
+    private async Task ApplySearchAsync(string search)
     {
-        _debouncer.Cancel();
-
-        await ApplyFiltersAsync();
-    }
-    
-    private async Task ApplyFiltersAsync()
-    {
-        string newSearch = _searchInput.Trim();
-
-        bool searchChanged = !string.Equals(
-            _search,
-            newSearch,
-            StringComparison.Ordinal);
-
-        if (!searchChanged && _grid is null)
+        if (_disposed)
         {
             return;
         }
 
-        _search = newSearch;
+        search = search.Trim();
+
+        if (string.Equals(
+                _search,
+                search,
+                StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _search = search;
         _errorMessages = [];
 
         if (_pagination.CurrentPageIndex != 0)
         {
             await _pagination.SetCurrentPageIndexAsync(0);
         }
-        else if (_grid is not null)
-        {
-            await _grid.RefreshDataAsync();
-        }
+    }
+    
+    private async Task ApplySupplierFilterAsync()
+    {
+        await ApplySearchAsync(_search);
     }
 
     private void HandleAddPurchaseOrderButtonClick()
     {
+        _suppressNextRender = true;
         Navigation.NavigateTo("/pos/new");
     }
     
-    private async Task HandleReceivePurchaseOrderButtonClick(Guid purchaseOrderId)
+    private void HandleReceivePurchaseOrderButtonClick(Guid purchaseOrderId)
     {
-        if (_isReceiving || _isCanceling)
+        if (_isReceiving || _isCanceling || _disposed)
         {
+            return;
+        }
+
+        _purchaseOrderToReceiveId = purchaseOrderId;
+        _showReceiveConfirmationModal = true;
+    }
+    
+    private async Task ReceivePurchaseOrderAsync()
+    {
+        if (_isReceiving || _isCanceling || _disposed)
+        {
+            _showReceiveConfirmationModal = false;
             return;
         }
 
         _isReceiving = true;
+        
         _errorMessages = [];
+        
+        _receiveCts = CancellationTokenSource
+            .CreateLinkedTokenSource(_pageCts.Token);
+        
+        CancellationToken cancellationToken = _receiveCts.Token;
 
         try
         {
             Result<GetPurchaseOrderDto> result = await PurchaseOrderService
-                .ReceivePurchaseOrderAsync(purchaseOrderId);
+                .ReceivePurchaseOrderAsync(_purchaseOrderToReceiveId, cancellationToken);
+            
+            cancellationToken.ThrowIfCancellationRequested();
 
             if (!result.IsSuccess)
             {
+                _showReceiveConfirmationModal = false;
                 _errorMessages = result.Errors;
                 return;
             }
+            
+            _showReceiveConfirmationModal = false;
 
             if (_grid is not null)
             {
                 await _grid.RefreshDataAsync();
             }
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Expected cancellation.
+        }
         catch (Exception)
         {
-            _errorMessages = ["An unexpected error occurred while receiving purchase order."];
+            if (!_disposed)
+            {
+                _showReceiveConfirmationModal = false;
+                _errorMessages =
+                [
+                    "An unexpected error occurred while receiving purchase order."
+                ];
+            }
         }
         finally
         {
             _isReceiving = false;
+            
+            _receiveCts.Dispose();
+            _receiveCts = null;
         }
     }
     
-    private void HandleViewPurchaseOrderButtonClick(Guid salesOrderId)
+    private void CancelReceivePurchaseOrder()
     {
-        Navigation.NavigateTo($"/pos/{salesOrderId}");
-    }
-    
-    private void HandleEditPurchaseOrderButtonClick(Guid purchaseOrderId)
-    {
-        Navigation.NavigateTo($"/pos/{purchaseOrderId}/edit");
-    }
-    
-    private async Task HandleCancelPurchaseOrderButtonClick(Guid purchaseOrderId)
-    {
-        if (_isCanceling || _isReceiving)
+        if (_isReceiving || _disposed)
         {
             return;
         }
 
+        _showReceiveConfirmationModal = false;
+        _purchaseOrderToReceiveId = Guid.Empty;
+    }
+    
+    private void HandleViewPurchaseOrderButtonClick(Guid purchaseOrderId)
+    {
+        _suppressNextRender = true;
+        Navigation.NavigateTo($"/pos/{purchaseOrderId}");
+    }
+    
+    private void HandleEditPurchaseOrderButtonClick(Guid purchaseOrderId)
+    {
+        _suppressNextRender = true;
+        Navigation.NavigateTo($"/pos/{purchaseOrderId}/edit");
+    }
+    
+    private void HandleCancelPurchaseOrderButtonClick(Guid salesOrderId)
+    {
+        if (_isCanceling || _isReceiving || _disposed)
+        {
+            return;
+        }
+
+        _purchaseOrderToCancelId = salesOrderId;
+        _showCancelConfirmationModal = true;
+    }
+    
+    private async Task CancelPurchaseOrderAsync()
+    {
+        if (_isCanceling || _isReceiving || _disposed)
+        {
+            _showCancelConfirmationModal = false;
+            return;
+        }
+
         _isCanceling = true;
+        
         _errorMessages = [];
+        
+        _cancelCts = CancellationTokenSource
+            .CreateLinkedTokenSource(_pageCts.Token);
+        
+        CancellationToken cancellationToken = _cancelCts.Token;
 
         try
         {
             Result<GetPurchaseOrderDto> result = await PurchaseOrderService
-                .CancelPurchaseOrderAsync(purchaseOrderId);
+                .CancelPurchaseOrderAsync(_purchaseOrderToCancelId, cancellationToken);
+            
+            cancellationToken.ThrowIfCancellationRequested();
 
             if (!result.IsSuccess)
             {
+                _showCancelConfirmationModal = false;
                 _errorMessages = result.Errors;
                 return;
             }
+            
+            _showCancelConfirmationModal = false;
 
             if (_grid is not null)
             {
                 await _grid.RefreshDataAsync();
             }
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Expected cancellation.
+        }
         catch (Exception)
         {
-            _errorMessages = ["An unexpected error occurred while canceling purchase order."];
+            if (!_disposed)
+            {
+                _showCancelConfirmationModal = false;
+                _errorMessages =
+                [
+                    "An unexpected error occurred while canceling purchase order."
+                ];
+            }
         }
         finally
         {
             _isCanceling = false;
+            
+            _cancelCts.Dispose();
+            _cancelCts = null;
         }
+    }
+    
+    private void CancelCancelPurchaseOrder()
+    {
+        if (_isCanceling || _disposed)
+        {
+            return;
+        }
+
+        _showCancelConfirmationModal = false;
+        _purchaseOrderToCancelId = Guid.Empty;
     }
     
     public void Dispose()
     {
+        if (_disposed)
+        {
+            return;
+        }        
+        
         _disposed = true;
+        
+        _pageCts.Cancel();
+        _receiveCts?.Cancel();
+        _cancelCts?.Cancel();
+        
         _debouncer.Dispose();
+        
+        _pageCts.Dispose();
     }
 }

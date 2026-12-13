@@ -37,7 +37,7 @@ public sealed class SalesOrderErrorHandlingDecorator : ISalesOrderService
                 ? result
                 : result.WithoutException();
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
@@ -60,7 +60,7 @@ public sealed class SalesOrderErrorHandlingDecorator : ISalesOrderService
                 ? result
                 : result.WithoutException();
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
@@ -83,7 +83,7 @@ public sealed class SalesOrderErrorHandlingDecorator : ISalesOrderService
                 ? result
                 : result.WithoutException();
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
@@ -106,7 +106,7 @@ public sealed class SalesOrderErrorHandlingDecorator : ISalesOrderService
                 ? result
                 : result.WithoutException();
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
@@ -129,7 +129,7 @@ public sealed class SalesOrderErrorHandlingDecorator : ISalesOrderService
                 ? result
                 : result.WithoutException();
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
@@ -178,7 +178,7 @@ public sealed class SalesOrderErrorHandlingDecorator : ISalesOrderService
                 ? result
                 : result.WithoutException();
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
@@ -201,7 +201,7 @@ public sealed class SalesOrderErrorHandlingDecorator : ISalesOrderService
                 ? result
                 : result.WithoutException();
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
@@ -224,7 +224,7 @@ public sealed class SalesOrderErrorHandlingDecorator : ISalesOrderService
                 ? result
                 : result.WithoutException();
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
@@ -247,7 +247,7 @@ public sealed class SalesOrderErrorHandlingDecorator : ISalesOrderService
                 ? result
                 : result.WithoutException();
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
@@ -270,7 +270,7 @@ public sealed class SalesOrderErrorHandlingDecorator : ISalesOrderService
                 ? result
                 : result.WithoutException();
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
@@ -293,7 +293,7 @@ public sealed class SalesOrderErrorHandlingDecorator : ISalesOrderService
                 ? result
                 : result.WithoutException();
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }

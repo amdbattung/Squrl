@@ -7,7 +7,7 @@
 
 <h1>Sales Orders</h1>
 
-<DebouncedSearch Placeholder="Search supplier..."
+<DebouncedSearch Placeholder="Search invoice..."
                  OnSearch="ApplySearchAsync" />
 
 <button type="button"
@@ -73,7 +73,7 @@
 <Modal
     IsVisible="@_showCancelConfirmationModal"
     Title="Cancel Sales Order"
-    Message="@($"Are you sure you want to cancel '{_salesOrderToDeleteId}'?")"
+    Message="@($"Are you sure you want to cancel SO '{_salesOrderToCancelId}'?")"
     Action="ModalAction.ConfirmCancel"
     ConfirmText="Confirm"
     CancelText="Close"
@@ -103,7 +103,7 @@
     private bool _suppressNextRender;
     
     private bool _showCancelConfirmationModal;
-    private Guid _salesOrderToDeleteId;
+    private Guid _salesOrderToCancelId;
     
     private bool _isCanceling;
     private bool _disposed;
@@ -223,7 +223,7 @@
             return;
         }
 
-        _salesOrderToDeleteId = salesOrderId;
+        _salesOrderToCancelId = salesOrderId;
         _showCancelConfirmationModal = true;
     }
     
@@ -231,6 +231,7 @@
     {
         if (_isCanceling || _disposed)
         {
+            _showCancelConfirmationModal = false;
             return;
         }
 
@@ -246,7 +247,7 @@
         try
         {
             Result<GetSalesOrderDto> result = await SalesOrderService
-                .DeleteSalesOrderAsync(_salesOrderToDeleteId, cancellationToken);
+                .DeleteSalesOrderAsync(_salesOrderToCancelId, cancellationToken);
             
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -296,7 +297,7 @@
         }
 
         _showCancelConfirmationModal = false;
-        _salesOrderToDeleteId = Guid.Empty;
+        _salesOrderToCancelId = Guid.Empty;
     }
     
     public void Dispose()

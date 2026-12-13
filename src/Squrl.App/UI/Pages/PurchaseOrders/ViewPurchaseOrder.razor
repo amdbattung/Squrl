@@ -1,9 +1,11 @@
 ﻿@page "/pos/{PurchaseOrderId:guid}"
-@rendermode InteractiveServer
-@inject NavigationManager Navigation
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@attribute [StreamRendering]
+@implements IDisposable
 @inject IPurchaseOrderService PurchaseOrderService
 @inject ISupplierService SupplierService
 @inject IInventoryService InventoryService
+@inject NavigationManager Navigation
 @inject IDecimalFormatter DecimalFormatter
 @inject IJSRuntime Js
 
@@ -14,19 +16,25 @@
     <p>ID: @PurchaseOrder.Id</p>
     <p>Invoice No.: @PurchaseOrder.InvoiceNumber</p>
     <p>Issued To: @_supplierName</p>
-    <p>Date Ordered: @PurchaseOrder.DateOrdered?.InZone(_userTimeZone).Date.ToDateOnly().ToString("dd MMM yyyy")</p>
-    <p>Date Required: @PurchaseOrder.DateRequired?.InZone(_userTimeZone).Date.ToDateOnly().ToString("dd MMM yyyy")</p>
-    <p>Date Shipped: @PurchaseOrder.DateShipped?.InZone(_userTimeZone).Date.ToDateOnly().ToString("dd MMM yyyy")</p>
+    <p>Date Ordered: @PurchaseOrder.DateOrdered?.InZone(_userTimeZone).Date.ToDateOnly().ToString(
+                         "dd MMM yyyy",
+                         CultureInfo.InvariantCulture)</p>
+    <p>Date Required: @PurchaseOrder.DateRequired?.InZone(_userTimeZone).Date.ToDateOnly().ToString(
+                          "dd MMM yyyy",
+                          CultureInfo.InvariantCulture)</p>
+    <p>Date Shipped: @PurchaseOrder.DateShipped?.InZone(_userTimeZone).Date.ToDateOnly().ToString(
+                         "dd MMM yyyy",
+                         CultureInfo.InvariantCulture)</p>
     
     <button class="btn btn-secondary"
             disabled="@(_isExportingToCsv || _isExportingToExcel)"
-            @onclick="HandleExportPoDetailsAsCsvButtonClick">
+            @onclick="HandleExportPoDetailsAsCsvButtonClickAsync">
         @(_isExportingToCsv ? "Downloading..." : "Export As CSV")
     </button>
 
     <button class="btn btn-secondary"
             disabled="@(_isExportingToExcel || _isExportingToCsv)"
-            @onclick="HandleExportPoDetailsAsExcelButtonClick">
+            @onclick="HandleExportPoDetailsAsExcelButtonClickAsync">
         @(_isExportingToExcel ? "Downloading..." : "Export As Excel")
     </button>
     
@@ -34,7 +42,7 @@
     
     <QuickGrid @ref="_grid"
                TGridItem="GetPoDetailDto"
-               ItemsProvider="LoadPoDetails">
+               ItemsProvider="LoadPoDetailsAsync">
         <PropertyColumn Title="#" Property="p => p.LineSequence" />
         <TemplateColumn Title="Item">
             @(_itemNameCache.TryGetValue(context.ItemId ?? Guid.Empty, out string? item)
@@ -75,48 +83,79 @@ else
 
     private string? _supplierName;
     
+    private readonly CancellationTokenSource _pageCts = new();
+    private readonly Debouncer _debouncer = new();
+    
+    private bool _isExportingToCsv;
+    private bool _isExportingToExcel;
+    private bool _disposed;
+    
+    private IReadOnlyList<string> _errorMessages = [];
+    
     [Parameter]
     public required Guid PurchaseOrderId { get; set; }
     
     [PersistentState]
     public GetPurchaseOrderDto? PurchaseOrder { get; set; }
     
-    private bool _isExportingToCsv;
-    private bool _isExportingToExcel;
-    
-    private IReadOnlyList<string> _errorMessages = [];
-    
     protected override async Task OnInitializedAsync()
     {
-        if (PurchaseOrder is null)
+        if (_disposed)
         {
-            GetPurchaseOrderDto? purchaseOrderResult = (await PurchaseOrderService
-                .GetPurchaseOrderByIdAsync(PurchaseOrderId)).Value;
-            
-            if (purchaseOrderResult is null)
+            return;
+        }
+        
+        CancellationToken cancellationToken = _pageCts.Token;
+
+        try
+        {
+            if (PurchaseOrder is null)
             {
-                Navigation.NotFound();
-                return;
-            }
-
-            PurchaseOrder = purchaseOrderResult;
+                Result<GetPurchaseOrderDto> result = await PurchaseOrderService
+                    .GetPurchaseOrderByIdAsync(PurchaseOrderId, cancellationToken);
+                
+                cancellationToken.ThrowIfCancellationRequested();
             
-            GetSupplierDto? supplierResult = (await SupplierService
-                .GetSupplierByIdAsync(PurchaseOrder.SupplierId ?? Guid.Empty)).Value;
+                if (!result.IsSuccess || result.Value is null)
+                {
+                    Navigation.NotFound();
+                    return;
+                }
 
-            _supplierName = supplierResult?.Name;
+                PurchaseOrder = result.Value;
+            
+                Result<GetSupplierDto> supplierResult = await SupplierService
+                    .GetSupplierByIdAsync(PurchaseOrder.SupplierId ?? Guid.Empty, cancellationToken);
+
+                _supplierName = supplierResult.Value?.Name;
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Expected cancellation.
+        }
+        catch (Exception)
+        {
+            Navigation.NotFound();
         }
     }
     
-    private async ValueTask<GridItemsProviderResult<GetPoDetailDto>> LoadPoDetails(
+    private async ValueTask<GridItemsProviderResult<GetPoDetailDto>> LoadPoDetailsAsync(
         GridItemsProviderRequest<GetPoDetailDto> request)
     {
+        using CancellationTokenSource linkedCts = CancellationTokenSource
+            .CreateLinkedTokenSource(request.CancellationToken, _pageCts.Token);
+
+        CancellationToken cancellationToken = linkedCts.Token;
+        
         try
         {
             Result<GetManyPoDetailsDto> result =
                 await PurchaseOrderService.GetPoDetailsAsync(
                     PurchaseOrderId,
-                    cancellationToken: request.CancellationToken);
+                    cancellationToken: cancellationToken);
+            
+            cancellationToken.ThrowIfCancellationRequested();
 
             if (!result.IsSuccess || result.Value?.PoDetails is null)
             {
@@ -131,11 +170,13 @@ else
             {
                 if (!_itemNameCache.ContainsKey(poDetail.ItemId ?? Guid.Empty))
                 {
-                    Result<GetItemDto> item = await InventoryService.GetItemByIdAsync(poDetail.ItemId ?? Guid.Empty);
+                    Result<GetItemDto> item = await InventoryService
+                        .GetItemByIdAsync(poDetail.ItemId ?? Guid.Empty, cancellationToken);
 
                     if (item.IsSuccess)
                     {
-                        _itemNameCache[poDetail.ItemId ?? Guid.Empty] = item.Value?.Name ?? string.Empty;
+                        _itemNameCache[poDetail.ItemId ?? Guid.Empty] = item.Value?.Name
+                                                                        ?? string.Empty;
                     }
                 }
             }
@@ -146,35 +187,41 @@ else
                 result.Value.PoDetails?.ToList() ?? [],
                 result.Value.TotalCount);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            throw;
+            // Expected cancellation.
         }
         catch (Exception)
         {
             _errorMessages = ["An unexpected error occurred while loading sales orders."];
-
-            return GridItemsProviderResult.From(
-                Array.Empty<GetPoDetailDto>(),
-                0);
         }
+        
+        return GridItemsProviderResult.From(
+            Array.Empty<GetPoDetailDto>(),
+            0);
     }
     
-    private async Task HandleExportPoDetailsAsCsvButtonClick()
+    private async Task HandleExportPoDetailsAsCsvButtonClickAsync()
     {
-        if (_isExportingToCsv || _isExportingToExcel)
+        if (_isExportingToCsv || _isExportingToExcel || _disposed)
         {
             return;
         }
 
         _isExportingToCsv = true;
+        
         _errorMessages = [];
+        
+        CancellationToken cancellationToken = _pageCts.Token;
 
         try
         {
             await using MemoryStream stream = new();
 
-            Result result = await PurchaseOrderService.ExportPoDetailsAsCsvAsync(PurchaseOrderId, stream);
+            Result result = await PurchaseOrderService
+                .ExportPoDetailsAsCsvAsync(PurchaseOrderId, stream, cancellationToken);
+            
+            cancellationToken.ThrowIfCancellationRequested();
 
             if (!result.IsSuccess)
             {
@@ -186,44 +233,64 @@ else
 
             using DotNetStreamReference streamReference = new(stream);
 
-            string localDate = await Js.InvokeAsync<string>("getLocalDate");
+            string localDate = await Js
+                .InvokeAsync<string>("getLocalDate", cancellationToken);
 
             string fileName = $"purchaseorderdetails-{localDate}" +
                               $"-squrlexport+{Guid.NewGuid().ToString("N")[..8]}.csv";
+            
+            cancellationToken.ThrowIfCancellationRequested();
 
             await Js.InvokeVoidAsync(
                 "downloadFileFromStream",
+                cancellationToken,
                 fileName,
                 streamReference);
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Expected cancellation.
+        }
         catch (Exception)
         {
-            _errorMessages =
-            [
-                "An unexpected error occurred while exporting PO details."
-            ];
+            if (!_disposed)
+            {
+                _errorMessages =
+                [
+                    "An unexpected error occurred while exporting PO details."
+                ];
+            }
         }
         finally
         {
-            _isExportingToCsv = false;
+            if (!_disposed)
+            {
+                _isExportingToCsv = false;
+            }
         }
     }
     
-    private async Task HandleExportPoDetailsAsExcelButtonClick()
+    private async Task HandleExportPoDetailsAsExcelButtonClickAsync()
     {
-        if (_isExportingToExcel || _isExportingToCsv)
+        if (_isExportingToExcel || _isExportingToCsv || _disposed)
         {
             return;
         }
 
         _isExportingToExcel = true;
+        
         _errorMessages = [];
+        
+        CancellationToken cancellationToken = _pageCts.Token;
 
         try
         {
             await using MemoryStream stream = new();
 
-            Result result = await PurchaseOrderService.ExportPoDetailsAsExcelAsync(PurchaseOrderId, stream);
+            Result result = await PurchaseOrderService
+                .ExportPoDetailsAsExcelAsync(PurchaseOrderId, stream, cancellationToken);
+            
+            cancellationToken.ThrowIfCancellationRequested();
 
             if (!result.IsSuccess)
             {
@@ -235,26 +302,56 @@ else
 
             using DotNetStreamReference streamReference = new(stream);
 
-            string localDate = await Js.InvokeAsync<string>("getLocalDate");
+            string localDate = await Js
+                .InvokeAsync<string>("getLocalDate", cancellationToken);
 
             string fileName = $"purchaseorderdetails-{localDate}" +
                               $"-squrlexport+{Guid.NewGuid().ToString("N")[..8]}.xlsx";
+            
+            cancellationToken.ThrowIfCancellationRequested();
 
             await Js.InvokeVoidAsync(
                 "downloadFileFromStream",
+                cancellationToken,
                 fileName,
                 streamReference);
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Expected cancellation.
+        }
         catch (Exception)
         {
-            _errorMessages =
-            [
-                "An unexpected error occurred while exporting PO details."
-            ];
+            if (!_disposed)
+            {
+                _errorMessages =
+                [
+                    "An unexpected error occurred while exporting PO details."
+                ];
+            }
         }
         finally
         {
-            _isExportingToExcel = false;
+            if (!_disposed)
+            {
+                _isExportingToExcel = false;
+            }
         }
+    }
+    
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }        
+        
+        _disposed = true;
+        
+        _pageCts.Cancel();
+        
+        _debouncer.Dispose();
+        
+        _pageCts.Dispose();
     }
 }

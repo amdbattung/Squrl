@@ -1,4 +1,5 @@
-﻿using Squrl.App.Common;
+﻿using System.Runtime.ExceptionServices;
+using Squrl.App.Common;
 using Squrl.App.Enums;
 using Squrl.App.Features.SalesOrderDetails.DTOs;
 using Squrl.App.Features.SalesOrders.DTOs;
@@ -37,6 +38,10 @@ public sealed class SalesOrderLoggingDecorator : ISalesOrderService
                 orderDirection,
                 cancellationToken);
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
         catch (Exception e)
         {
             _logger.LogError(e, "Get Many Sales Orders Request: Unhandled exception.");
@@ -65,15 +70,33 @@ public sealed class SalesOrderLoggingDecorator : ISalesOrderService
             case FailureType.Unexpected:
                 _logger.LogError(result.Exception,
                     "Get Many Sales Orders Request: Unhandled exception.");
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to retrieve sales orders, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to retrieve sales orders, something went wrong."))
+                    .Throw();
+
+                break;
 
             default:
                 _logger.LogError(result.Exception,
                     "Get Many Sales Orders Request: Unhandled failure type {FailureType}.",
                     Enum.GetName(result.FailureType ?? FailureType.Exception));
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to retrieve sales orders, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to retrieve sales orders, something went wrong."))
+                    .Throw();
+
+                break;
         }
         
         return result;
@@ -86,6 +109,10 @@ public sealed class SalesOrderLoggingDecorator : ISalesOrderService
         try
         {
             result = await _salesOrderService.CreateSalesOrderAsync(salesOrder, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception e)
         {
@@ -115,14 +142,33 @@ public sealed class SalesOrderLoggingDecorator : ISalesOrderService
             case FailureType.Unexpected:
                 _logger.LogError(result.Exception,
                     "Create Sales Order Request: Unhandled exception.");
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to create sales order, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to create sales order, something went wrong."))
+                    .Throw();
+
+                break;
+            
             default:
                 _logger.LogError(result.Exception,
                     "Create Sales Order Request: Unhandled failure type {FailureType}.",
                     Enum.GetName(result.FailureType ?? FailureType.Exception));
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to create sales order, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to create sales order, something went wrong."))
+                    .Throw();
+
+                break;
         }
     
         return result;
@@ -135,6 +181,10 @@ public sealed class SalesOrderLoggingDecorator : ISalesOrderService
         try
         {
             result = await _salesOrderService.GetSalesOrderByIdAsync(id, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception e)
         {
@@ -164,15 +214,33 @@ public sealed class SalesOrderLoggingDecorator : ISalesOrderService
             case FailureType.Unexpected:
                 _logger.LogError(result.Exception,
                     "Get Sales Order By ID Request: unhandled exception.");
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to retrieve sales order, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to retrieve sales order, something went wrong."))
+                    .Throw();
+
+                break;
                 
             default:
                 _logger.LogError(result.Exception,
                     "Get Sales Order By ID Request: unhandled failure type {FailureType}.",
                     Enum.GetName(result.FailureType ?? FailureType.Exception));
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to retrieve sales order, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to retrieve sales order, something went wrong."))
+                    .Throw();
+
+                break;
         }
         
         return result;
@@ -185,6 +253,10 @@ public sealed class SalesOrderLoggingDecorator : ISalesOrderService
         try
         {
             result = await _salesOrderService.UpdateSalesOrderAsync(id, salesOrder, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception e)
         {
@@ -214,15 +286,33 @@ public sealed class SalesOrderLoggingDecorator : ISalesOrderService
             case FailureType.Unexpected:
                 _logger.LogError(result.Exception,
                     "Update Sales Order Request: unhandled exception.");
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to update sales order, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to update sales order, something went wrong."))
+                    .Throw();
+
+                break;
                 
             default:
                 _logger.LogError(result.Exception,
                     "Update Sales Order Request: unhandled failure type {FailureType}.",
                     Enum.GetName(result.FailureType ?? FailureType.Exception));
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to update sales order, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to update sales order, something went wrong."))
+                    .Throw();
+
+                break;
         }
         
         return result;
@@ -235,6 +325,10 @@ public sealed class SalesOrderLoggingDecorator : ISalesOrderService
         try
         {
             result = await _salesOrderService.DeleteSalesOrderAsync(id, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception e)
         {
@@ -264,15 +358,33 @@ public sealed class SalesOrderLoggingDecorator : ISalesOrderService
             case FailureType.Unexpected:
                 _logger.LogError(result.Exception,
                     "Delete Sales Order Request: unhandled exception.");
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to delete sales order, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to delete sales order, something went wrong."))
+                    .Throw();
+
+                break;
                 
             default:
                 _logger.LogError(result.Exception,
                     "Delete Sales Order Request: unhandled failure type {FailureType}.",
                     Enum.GetName(result.FailureType ?? FailureType.Exception));
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to delete sales order, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to delete sales order, something went wrong."))
+                    .Throw();
+
+                break;
         }
         
         return result;
@@ -289,6 +401,10 @@ public sealed class SalesOrderLoggingDecorator : ISalesOrderService
                 salesOrderId,
                 orderDirection,
                 cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception e)
         {
@@ -318,15 +434,33 @@ public sealed class SalesOrderLoggingDecorator : ISalesOrderService
             case FailureType.Unexpected:
                 _logger.LogError(result.Exception,
                     "Get Many SO Details Request: Unhandled exception.");
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to retrieve SO details, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to retrieve SO details, something went wrong."))
+                    .Throw();
+
+                break;
 
             default:
                 _logger.LogError(result.Exception,
                     "Get Many SO Details Request: Unhandled failure type {FailureType}.",
                     Enum.GetName(result.FailureType ?? FailureType.Exception));
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to retrieve SO details, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to retrieve SO details, something went wrong."))
+                    .Throw();
+
+                break;
         }
         
         return result;
@@ -339,6 +473,10 @@ public sealed class SalesOrderLoggingDecorator : ISalesOrderService
         try
         {
             result = await _salesOrderService.AddSoDetailAsync(salesOrderId, soDetail, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception e)
         {
@@ -368,15 +506,33 @@ public sealed class SalesOrderLoggingDecorator : ISalesOrderService
             case FailureType.Unexpected:
                 _logger.LogError(result.Exception,
                     "Create SO Detail Request: unhandled exception.");
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to create SO detail, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to create SO detail, something went wrong."))
+                    .Throw();
+
+                break;
                 
             default:
                 _logger.LogError(result.Exception,
                     "Create SO Detail Request: unhandled failure type {FailureType}.",
                     Enum.GetName(result.FailureType ?? FailureType.Exception));
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to create SO detail, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to create SO detail, something went wrong."))
+                    .Throw();
+
+                break;
         }
     
         return result;
@@ -389,6 +545,10 @@ public sealed class SalesOrderLoggingDecorator : ISalesOrderService
         try
         {
             result = await _salesOrderService.GetSoDetailByIdAsync(id, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception e)
         {
@@ -418,15 +578,33 @@ public sealed class SalesOrderLoggingDecorator : ISalesOrderService
             case FailureType.Unexpected:
                 _logger.LogError(result.Exception,
                     "Get SO Detail By ID Request: unhandled exception.");
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to retrieve PO detail, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to retrieve SO detail, something went wrong."))
+                    .Throw();
+
+                break;
                 
             default:
                 _logger.LogError(result.Exception,
                     "Get SO Detail By ID Request: unhandled failure type {FailureType}.",
                     Enum.GetName(result.FailureType ?? FailureType.Exception));
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to retrieve SO detail, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to retrieve SO detail, something went wrong."))
+                    .Throw();
+
+                break;
         }
         
         return result;
@@ -439,6 +617,10 @@ public sealed class SalesOrderLoggingDecorator : ISalesOrderService
         try
         {
             result = await _salesOrderService.UpdateSoDetailAsync(id, soDetail, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception e)
         {
@@ -468,15 +650,33 @@ public sealed class SalesOrderLoggingDecorator : ISalesOrderService
             case FailureType.Unexpected:
                 _logger.LogError(result.Exception,
                     "Update SO Detail Request: unhandled exception.");
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to update SO detail, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to update SO detail, something went wrong."))
+                    .Throw();
+
+                break;
                 
             default:
                 _logger.LogError(result.Exception,
                     "Update SO Detail Request: unhandled failure type {FailureType}.",
                     Enum.GetName(result.FailureType ?? FailureType.Exception));
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to update SO detail, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to update SO detail, something went wrong."))
+                    .Throw();
+
+                break;
         }
         
         return result;
@@ -489,6 +689,10 @@ public sealed class SalesOrderLoggingDecorator : ISalesOrderService
         try
         {
             result = await _salesOrderService.RemoveSoDetailAsync(id, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception e)
         {
@@ -518,15 +722,33 @@ public sealed class SalesOrderLoggingDecorator : ISalesOrderService
             case FailureType.Unexpected:
                 _logger.LogError(result.Exception,
                     "Delete SO Detail Request: unhandled exception.");
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to delete SO detail, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to delete SO detail, something went wrong."))
+                    .Throw();
+
+                break;
                 
             default:
                 _logger.LogError(result.Exception,
                     "Delete SO Detail Request: unhandled failure type {FailureType}.",
                     Enum.GetName(result.FailureType ?? FailureType.Exception));
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to delete SO detail, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to delete SO detail, something went wrong."))
+                    .Throw();
+
+                break;
         }
         
         return result;
@@ -539,6 +761,10 @@ public sealed class SalesOrderLoggingDecorator : ISalesOrderService
         try
         {
             result = await _salesOrderService.ExportSoDetailsAsCsvAsync(salesOrderId, destination, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception e)
         {
@@ -567,15 +793,33 @@ public sealed class SalesOrderLoggingDecorator : ISalesOrderService
             case FailureType.Unexpected:
                 _logger.LogError(result.Exception,
                     "Export SO Details As CSV Request: unhandled exception.");
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to export SO details, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to export SO details, something went wrong."))
+                    .Throw();
+
+                break;
                 
             default:
                 _logger.LogError(result.Exception,
                     "Export SO Details As CSV Request: unhandled failure type {FailureType}.",
                     Enum.GetName(result.FailureType ?? FailureType.Exception));
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to export SO details, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to export SO details, something went wrong."))
+                    .Throw();
+
+                break;
         }
         
         return result;
@@ -588,6 +832,10 @@ public sealed class SalesOrderLoggingDecorator : ISalesOrderService
         try
         {
             result = await _salesOrderService.ExportSoDetailsAsExcelAsync(salesOrderId, destination, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception e)
         {
@@ -616,15 +864,33 @@ public sealed class SalesOrderLoggingDecorator : ISalesOrderService
             case FailureType.Unexpected:
                 _logger.LogError(result.Exception,
                     "Export SO Details As Excel Request: unhandled exception.");
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to export SO details, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to export SO details, something went wrong."))
+                    .Throw();
+
+                break;
                 
             default:
                 _logger.LogError(result.Exception,
                     "Export SO Details As Excel Request: unhandled failure type {FailureType}.",
                     Enum.GetName(result.FailureType ?? FailureType.Exception));
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to export SO details, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to export SO details, something went wrong."))
+                    .Throw();
+
+                break;
         }
         
         return result;

@@ -1,6 +1,7 @@
 ﻿@page "/sos/{SalesOrderId:guid}"
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
 @attribute [StreamRendering]
+@implements IDisposable
 @inject ISalesOrderService SalesOrderService
 @inject IInventoryService InventoryService
 @inject NavigationManager Navigation
@@ -20,13 +21,13 @@
     
     <button class="btn btn-secondary"
             disabled="@(_isExportingToCsv || _isExportingToExcel)"
-            @onclick="HandleExportSoDetailsAsCsvButtonClick">
+            @onclick="HandleExportSoDetailsAsCsvButtonClickAsync">
         @(_isExportingToCsv ? "Downloading..." : "Export As CSV")
     </button>
 
     <button class="btn btn-secondary"
             disabled="@(_isExportingToExcel || _isExportingToCsv)"
-            @onclick="HandleExportSoDetailsAsExcelButtonClick">
+            @onclick="HandleExportSoDetailsAsExcelButtonClickAsync">
         @(_isExportingToExcel ? "Downloading..." : "Export As Excel")
     </button>
     
@@ -44,7 +45,7 @@
         <PropertyColumn Title="Quantity"
                         Property="s => DecimalFormatter.FormatQuantity(s.Quantity)" />
         <PropertyColumn Title="Unit Price"
-                        Property="p => DecimalFormatter.FormatCurrency(p.UnitPrice)" />
+                        Property="s => DecimalFormatter.FormatCurrency(s.UnitPrice)" />
         <PropertyColumn Title="Total Price"
                         Property="s => DecimalFormatter.FormatCurrency(s.Quantity * s.UnitPrice)" />
     </QuickGrid>
@@ -90,17 +91,36 @@ else
 
     protected override async Task OnInitializedAsync()
     {
-        if (SalesOrder is null)
+        if (_disposed)
         {
-            Result<GetSalesOrderDto> result = await SalesOrderService.GetSalesOrderByIdAsync(SalesOrderId);
-            
-            if (!result.IsSuccess || result.Value is null)
-            {
-                Navigation.NotFound();
-                return;
-            }
+            return;
+        }
+        
+        CancellationToken cancellationToken = _pageCts.Token;
 
-            SalesOrder = result.Value;
+        try
+        {
+            if (SalesOrder is null)
+            {
+                Result<GetSalesOrderDto> result = await SalesOrderService
+                    .GetSalesOrderByIdAsync(SalesOrderId, cancellationToken);
+            
+                if (!result.IsSuccess || result.Value is null)
+                {
+                    Navigation.NotFound();
+                    return;
+                }
+
+                SalesOrder = result.Value;
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Expected cancellation.
+        }
+        catch (Exception)
+        {
+            Navigation.NotFound();
         }
     }
 
@@ -139,7 +159,8 @@ else
 
                     if (item.IsSuccess)
                     {
-                        _itemNameCache[soDetail.ItemId ?? Guid.Empty] = item.Value?.Name ?? string.Empty;
+                        _itemNameCache[soDetail.ItemId ?? Guid.Empty] = item.Value?.Name
+                                                                        ?? string.Empty;
                     }
                 }
             }
@@ -164,7 +185,7 @@ else
             0);
     }
     
-    private async Task HandleExportSoDetailsAsCsvButtonClick()
+    private async Task HandleExportSoDetailsAsCsvButtonClickAsync()
     {
         if (_isExportingToCsv || _isExportingToExcel || _disposed)
         {
@@ -233,7 +254,7 @@ else
         }
     }
     
-    private async Task HandleExportSoDetailsAsExcelButtonClick()
+    private async Task HandleExportSoDetailsAsExcelButtonClickAsync()
     {
         if (_isExportingToExcel || _isExportingToCsv || _disposed)
         {
@@ -252,6 +273,8 @@ else
 
             Result result = await SalesOrderService
                 .ExportSoDetailsAsExcelAsync(SalesOrderId, stream, cancellationToken);
+            
+            cancellationToken.ThrowIfCancellationRequested();
 
             if (!result.IsSuccess)
             {

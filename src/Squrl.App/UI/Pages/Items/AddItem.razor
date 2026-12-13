@@ -298,13 +298,13 @@
                 };
             }
 
-            GetManyUomsDto uoms = result.Value;
+            GetManyUomsDto resultValue = result.Value;
 
-            bool hasMore = uoms.PageNumber * uoms.PageSize < uoms.TotalCount;
+            bool hasMore = resultValue.PageNumber * resultValue.PageSize < resultValue.TotalCount;
 
             return new()
             {
-                Items = uoms.Uoms ?? [],
+                Items = resultValue.Uoms ?? [],
                 HasMore = hasMore
             };
         }
@@ -440,7 +440,7 @@
     
     private async Task OnBeforeInternalNavigationAsync(LocationChangingContext context)
     {
-        if (_disposed || !await UnsavedChanges.IsDirtyAsync())
+        if (_disposed && !await UnsavedChanges.IsDirtyAsync())
         {
             return;
         }

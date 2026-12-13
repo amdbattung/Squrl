@@ -227,7 +227,7 @@ else
     
     private async Task OnBeforeInternalNavigationAsync(LocationChangingContext context)
     {
-        if (_disposed || !await UnsavedChanges.IsDirtyAsync())
+        if (_disposed && !await UnsavedChanges.IsDirtyAsync())
         {
             return;
         }

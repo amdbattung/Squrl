@@ -42,7 +42,7 @@
     <PropertyColumn Title="On-hand"
                     Property="i => DecimalFormatter.FormatQuantity(i.Quantity)" />
     <TemplateColumn Title="UOM">
-        @(_uomCache.TryGetValue(context.UomId ?? Guid.Empty, out string? uom)
+        @(_uomCodeCache.TryGetValue(context.UomId ?? Guid.Empty, out string? uom)
             ? uom
             : "")
     </TemplateColumn>
@@ -118,7 +118,7 @@
         ItemsPerPage = 10
     };
     
-    private readonly Dictionary<Guid, string> _uomCache = new();
+    private readonly Dictionary<Guid, string> _uomCodeCache = new();
     
     private string _search = string.Empty;
     
@@ -183,14 +183,15 @@
             
             foreach (GetItemDto item in result.Value.Items)
             {
-                if (!_uomCache.ContainsKey(item.UomId ?? Guid.Empty))
+                if (!_uomCodeCache.ContainsKey(item.UomId ?? Guid.Empty))
                 {
-                    Result<GetUomDto> uom = await UomService
+                    Result<GetUomDto> uomResult = await UomService
                         .GetUomByIdAsync(item.UomId ?? Guid.Empty, cancellationToken);
 
-                    if (uom.IsSuccess)
+                    if (uomResult.IsSuccess)
                     {
-                        _uomCache[item.UomId ?? Guid.Empty] = uom.Value?.Code ?? string.Empty;
+                        _uomCodeCache[item.UomId ?? Guid.Empty] =
+                            uomResult.Value?.Code ?? string.Empty;
                     }
                 }
             }
@@ -269,6 +270,7 @@
     {
         if (_isDeleting || _isExportingToCsv || _isExportingToExcel || _disposed)
         {
+            _showDeleteConfirmationModal = false;
             return;
         }
 

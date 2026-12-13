@@ -1,4 +1,5 @@
-﻿using Squrl.App.Common;
+﻿using System.Runtime.ExceptionServices;
+using Squrl.App.Common;
 using Squrl.App.Enums;
 using Squrl.App.Features.PurchaseOrderDetails.DTOs;
 using Squrl.App.Features.PurchaseOrders.DTOs;
@@ -47,6 +48,10 @@ public sealed class PurchaseOrderLoggingDecorator : IPurchaseOrderService
                 orderDirection,
                 cancellationToken);
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
         catch (Exception e)
         {
             _logger.LogError(e, "Get Many Purchase Orders Request: unhandled exception.");
@@ -75,15 +80,33 @@ public sealed class PurchaseOrderLoggingDecorator : IPurchaseOrderService
             case FailureType.Unexpected:
                 _logger.LogError(result.Exception,
                     "Get Many Purchase Orders Request: Unhandled exception.");
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to retrieve purchase orders, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to retrieve purchase orders, something went wrong."))
+                    .Throw();
+
+                break;
 
             default:
                 _logger.LogError(result.Exception,
                     "Get Many Suppliers Request: Unhandled failure type {FailureType}.",
                     Enum.GetName(result.FailureType ?? FailureType.Exception));
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to retrieve purchase orders, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to retrieve purchase orders, something went wrong."))
+                    .Throw();
+
+                break;
         }
         
         return result;
@@ -96,6 +119,10 @@ public sealed class PurchaseOrderLoggingDecorator : IPurchaseOrderService
         try
         {
             result = await _purchaseOrderService.CreatePurchaseOrderAsync(purchaseOrder, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception e)
         {
@@ -125,15 +152,33 @@ public sealed class PurchaseOrderLoggingDecorator : IPurchaseOrderService
             case FailureType.Unexpected:
                 _logger.LogError(result.Exception,
                     "Create Purchase Order Request: unhandled exception.");
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to create purchase order, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to create purchase order, something went wrong."))
+                    .Throw();
+
+                break;
                 
             default:
                 _logger.LogError(result.Exception,
                     "Create Purchase Order Request: unhandled failure type {FailureType}.",
                     Enum.GetName(result.FailureType ?? FailureType.Exception));
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to create purchase order, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to create purchase order, something went wrong."))
+                    .Throw();
+
+                break;
         }
     
         return result;
@@ -146,6 +191,10 @@ public sealed class PurchaseOrderLoggingDecorator : IPurchaseOrderService
         try
         {
             result = await _purchaseOrderService.GetPurchaseOrderByIdAsync(id, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception e)
         {
@@ -175,15 +224,33 @@ public sealed class PurchaseOrderLoggingDecorator : IPurchaseOrderService
             case FailureType.Unexpected:
                 _logger.LogError(result.Exception,
                     "Get Purchase Order By ID Request: unhandled exception.");
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to retrieve purchase order, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to retrieve purchase order, something went wrong."))
+                    .Throw();
+
+                break;
                 
             default:
                 _logger.LogError(result.Exception,
                     "Get Purchase Order By ID Request: unhandled failure type {FailureType}.",
                     Enum.GetName(result.FailureType ?? FailureType.Exception));
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to retrieve purchase order, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to retrieve purchase order, something went wrong."))
+                    .Throw();
+
+                break;
         }
         
         return result;
@@ -197,6 +264,10 @@ public sealed class PurchaseOrderLoggingDecorator : IPurchaseOrderService
         try
         {
             result = await _purchaseOrderService.UpdatePurchaseOrderAsync(id, purchaseOrder, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception e)
         {
@@ -226,15 +297,33 @@ public sealed class PurchaseOrderLoggingDecorator : IPurchaseOrderService
             case FailureType.Unexpected:
                 _logger.LogError(result.Exception,
                     "Update Purchase Order Request: unhandled exception.");
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to update purchase order, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to update purchase order, something went wrong."))
+                    .Throw();
+
+                break;
                 
             default:
                 _logger.LogError(result.Exception,
                     "Update Purchase Order Request: unhandled failure type {FailureType}.",
                     Enum.GetName(result.FailureType ?? FailureType.Exception));
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to update purchase order, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to update purchase order, something went wrong."))
+                    .Throw();
+
+                break;
         }
         
         return result;
@@ -247,6 +336,10 @@ public sealed class PurchaseOrderLoggingDecorator : IPurchaseOrderService
         try
         {
             result = await _purchaseOrderService.DeletePurchaseOrderAsync(id, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception e)
         {
@@ -276,15 +369,33 @@ public sealed class PurchaseOrderLoggingDecorator : IPurchaseOrderService
             case FailureType.Unexpected:
                 _logger.LogError(result.Exception,
                     "Delete Purchase Order Request: unhandled exception.");
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to delete purchase order, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to delete purchase order, something went wrong."))
+                    .Throw();
+
+                break;
                 
             default:
                 _logger.LogError(result.Exception,
                     "Delete Purchase Order Request: unhandled failure type {FailureType}.",
                     Enum.GetName(result.FailureType ?? FailureType.Exception));
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to delete purchase order, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to delete purchase order, something went wrong."))
+                    .Throw();
+
+                break;
         }
         
         return result;
@@ -303,6 +414,10 @@ public sealed class PurchaseOrderLoggingDecorator : IPurchaseOrderService
                 purchaseOrderId,
                 orderDirection,
                 cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception e)
         {
@@ -332,15 +447,33 @@ public sealed class PurchaseOrderLoggingDecorator : IPurchaseOrderService
             case FailureType.Unexpected:
                 _logger.LogError(result.Exception,
                     "Get Many PO Details Request: Unhandled exception.");
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to retrieve PO details, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to retrieve PO details, something went wrong."))
+                    .Throw();
+
+                break;
 
             default:
                 _logger.LogError(result.Exception,
                     "Get Many PO Details Request: Unhandled failure type {FailureType}.",
                     Enum.GetName(result.FailureType ?? FailureType.Exception));
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to retrieve PO details, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to retrieve PO details, something went wrong."))
+                    .Throw();
+
+                break;
         }
         
         return result;
@@ -353,6 +486,10 @@ public sealed class PurchaseOrderLoggingDecorator : IPurchaseOrderService
         try
         {
             result = await _purchaseOrderService.AddPoDetailAsync(purchaseOrderId, poDetail, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception e)
         {
@@ -382,15 +519,33 @@ public sealed class PurchaseOrderLoggingDecorator : IPurchaseOrderService
             case FailureType.Unexpected:
                 _logger.LogError(result.Exception,
                     "Create PO Detail Request: unhandled exception.");
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to create PO detail, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to create PO detail, something went wrong."))
+                    .Throw();
+
+                break;
                 
             default:
                 _logger.LogError(result.Exception,
                     "Create PO Detail Request: unhandled failure type {FailureType}.",
                     Enum.GetName(result.FailureType ?? FailureType.Exception));
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to create PO detail, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to create PO detail, something went wrong."))
+                    .Throw();
+
+                break;
         }
     
         return result;
@@ -403,6 +558,10 @@ public sealed class PurchaseOrderLoggingDecorator : IPurchaseOrderService
         try
         {
             result = await _purchaseOrderService.GetPoDetailByIdAsync(id, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception e)
         {
@@ -432,15 +591,33 @@ public sealed class PurchaseOrderLoggingDecorator : IPurchaseOrderService
             case FailureType.Unexpected:
                 _logger.LogError(result.Exception,
                     "Get PO Detail By ID Request: unhandled exception.");
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to retrieve PO detail, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to retrieve PO detail, something went wrong."))
+                    .Throw();
+
+                break;
                 
             default:
                 _logger.LogError(result.Exception,
                     "Get PO Detail By ID Request: unhandled failure type {FailureType}.",
                     Enum.GetName(result.FailureType ?? FailureType.Exception));
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to retrieve PO detail, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to retrieve PO detail, something went wrong."))
+                    .Throw();
+
+                break;
         }
         
         return result;
@@ -453,6 +630,10 @@ public sealed class PurchaseOrderLoggingDecorator : IPurchaseOrderService
         try
         {
             result = await _purchaseOrderService.UpdatePoDetailAsync(id, poDetail, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception e)
         {
@@ -482,15 +663,33 @@ public sealed class PurchaseOrderLoggingDecorator : IPurchaseOrderService
             case FailureType.Unexpected:
                 _logger.LogError(result.Exception,
                     "Update PO Detail Request: unhandled exception.");
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to update PO detail, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to update PO detail, something went wrong."))
+                    .Throw();
+
+                break;
                 
             default:
                 _logger.LogError(result.Exception,
                     "Update PO Detail Request: unhandled failure type {FailureType}.",
                     Enum.GetName(result.FailureType ?? FailureType.Exception));
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to update PO detail, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to update PO detail, something went wrong."))
+                    .Throw();
+
+                break;
         }
         
         return result;
@@ -503,6 +702,10 @@ public sealed class PurchaseOrderLoggingDecorator : IPurchaseOrderService
         try
         {
             result = await _purchaseOrderService.RemovePoDetailAsync(id, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception e)
         {
@@ -532,15 +735,33 @@ public sealed class PurchaseOrderLoggingDecorator : IPurchaseOrderService
             case FailureType.Unexpected:
                 _logger.LogError(result.Exception,
                     "Delete PO Detail Request: unhandled exception.");
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to delete PO detail, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to remove PO detail, something went wrong."))
+                    .Throw();
+
+                break;
                 
             default:
                 _logger.LogError(result.Exception,
                     "Delete PO Detail Request: unhandled failure type {FailureType}.",
                     Enum.GetName(result.FailureType ?? FailureType.Exception));
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to delete PO detail, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to remove PO detail, something went wrong."))
+                    .Throw();
+
+                break;
         }
         
         return result;
@@ -553,6 +774,10 @@ public sealed class PurchaseOrderLoggingDecorator : IPurchaseOrderService
         try
         {
             result = await _purchaseOrderService.ReceivePurchaseOrderAsync(id, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception e)
         {
@@ -582,15 +807,33 @@ public sealed class PurchaseOrderLoggingDecorator : IPurchaseOrderService
             case FailureType.Unexpected:
                 _logger.LogError(result.Exception,
                     "Receive Purchase Order Request: unhandled exception.");
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to receive purchase order, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to receive purchase order, something went wrong."))
+                    .Throw();
+
+                break;
                 
             default:
                 _logger.LogError(result.Exception,
                     "Receive Purchase Order Request: unhandled failure type {FailureType}.",
                     Enum.GetName(result.FailureType ?? FailureType.Exception));
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to receive purchase order, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to receive purchase order, something went wrong."))
+                    .Throw();
+
+                break;
         }
         
         return result;
@@ -603,6 +846,10 @@ public sealed class PurchaseOrderLoggingDecorator : IPurchaseOrderService
         try
         {
             result = await _purchaseOrderService.CancelPurchaseOrderAsync(id, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception e)
         {
@@ -632,15 +879,33 @@ public sealed class PurchaseOrderLoggingDecorator : IPurchaseOrderService
             case FailureType.Unexpected:
                 _logger.LogError(result.Exception,
                     "Cancel Purchase Order Request: unhandled exception.");
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to cancel purchase order, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to cancel purchase order, something went wrong."))
+                    .Throw();
+
+                break;
                 
             default:
                 _logger.LogError(result.Exception,
                     "Cancel Purchase Order Request: unhandled failure type {FailureType}.",
                     Enum.GetName(result.FailureType ?? FailureType.Exception));
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to cancel purchase order, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to cancel purchase order, something went wrong."))
+                    .Throw();
+
+                break;
         }
         
         return result;
@@ -653,6 +918,10 @@ public sealed class PurchaseOrderLoggingDecorator : IPurchaseOrderService
         try
         {
             result = await _purchaseOrderService.ReturnPurchaseOrderAsync(id, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception e)
         {
@@ -682,15 +951,33 @@ public sealed class PurchaseOrderLoggingDecorator : IPurchaseOrderService
             case FailureType.Unexpected:
                 _logger.LogError(result.Exception,
                     "Return Purchase Order Request: unhandled exception.");
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to return purchase order, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to return purchase order, something went wrong."))
+                    .Throw();
+
+                break;
                 
             default:
                 _logger.LogError(result.Exception,
                     "Return Purchase Order Request: unhandled failure type {FailureType}.",
                     Enum.GetName(result.FailureType ?? FailureType.Exception));
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to return purchase order, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to return purchase order, something went wrong."))
+                    .Throw();
+
+                break;
         }
         
         return result;
@@ -703,6 +990,10 @@ public sealed class PurchaseOrderLoggingDecorator : IPurchaseOrderService
         try
         {
             result = await _purchaseOrderService.UpdatePurchaseOrderStatusAsync(id, status, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception e)
         {
@@ -732,15 +1023,33 @@ public sealed class PurchaseOrderLoggingDecorator : IPurchaseOrderService
             case FailureType.Unexpected:
                 _logger.LogError(result.Exception,
                     "Update Purchase Order Status Request: unhandled exception.");
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to update purchase order, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to update purchase order, something went wrong."))
+                    .Throw();
+
+                break;
                 
             default:
                 _logger.LogError(result.Exception,
                     "Update Purchase Order Status Request: unhandled failure type {FailureType}.",
                     Enum.GetName(result.FailureType ?? FailureType.Exception));
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to update purchase order, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to update purchase order, something went wrong."))
+                    .Throw();
+
+                break;
         }
         
         return result;
@@ -753,6 +1062,10 @@ public sealed class PurchaseOrderLoggingDecorator : IPurchaseOrderService
         try
         {
             result = await _purchaseOrderService.RevertReceivedPurchaseOrderToPendingAsync(id, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception e)
         {
@@ -783,15 +1096,33 @@ public sealed class PurchaseOrderLoggingDecorator : IPurchaseOrderService
             case FailureType.Unexpected:
                 _logger.LogError(result.Exception,
                     "Revert Received Purchase Order Request: unhandled exception.");
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to revert purchase order, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to revert purchase order, something went wrong."))
+                    .Throw();
+
+                break;
                 
             default:
                 _logger.LogError(result.Exception,
                     "Revert Received Purchase Order Request: unhandled failure type {FailureType}.",
                     Enum.GetName(result.FailureType ?? FailureType.Exception));
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to revert purchase order, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to revert purchase order, something went wrong."))
+                    .Throw();
+
+                break;
         }
         
         return result;
@@ -804,6 +1135,10 @@ public sealed class PurchaseOrderLoggingDecorator : IPurchaseOrderService
         try
         {
             result = await _purchaseOrderService.UncancelPurchaseOrderAsync(id, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception e)
         {
@@ -832,15 +1167,33 @@ public sealed class PurchaseOrderLoggingDecorator : IPurchaseOrderService
             case FailureType.Unexpected:
                 _logger.LogError(result.Exception,
                     "Uncancel Purchase Order Request: unhandled exception.");
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to uncancel purchase order, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to uncancel purchase order, something went wrong."))
+                    .Throw();
+
+                break;
                 
             default:
                 _logger.LogError(result.Exception,
                     "Uncancel Purchase Order Request: unhandled failure type {FailureType}.",
                     Enum.GetName(result.FailureType ?? FailureType.Exception));
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to uncancel purchase order, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to uncancel purchase order, something went wrong."))
+                    .Throw();
+
+                break;
         }
         
         return result;
@@ -854,6 +1207,10 @@ public sealed class PurchaseOrderLoggingDecorator : IPurchaseOrderService
         {
             result = await _purchaseOrderService
                 .ExportPoDetailsAsCsvAsync(purchaseOrderId, destination, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception e)
         {
@@ -882,15 +1239,33 @@ public sealed class PurchaseOrderLoggingDecorator : IPurchaseOrderService
             case FailureType.Unexpected:
                 _logger.LogError(result.Exception,
                     "Export PO Details As CSV Request: unhandled exception.");
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to export PO detail, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to export PO details, something went wrong."))
+                    .Throw();
+
+                break;
                 
             default:
                 _logger.LogError(result.Exception,
                     "Export PO Details As CSV Request: unhandled failure type {FailureType}.",
                     Enum.GetName(result.FailureType ?? FailureType.Exception));
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to export PO detail, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to export PO details, something went wrong."))
+                    .Throw();
+
+                break;
         }
         
         return result;
@@ -905,6 +1280,10 @@ public sealed class PurchaseOrderLoggingDecorator : IPurchaseOrderService
         {
             result = await _purchaseOrderService
                 .ExportPoDetailsAsExcelAsync(purchaseOrderId, destination, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception e)
         {
@@ -933,15 +1312,33 @@ public sealed class PurchaseOrderLoggingDecorator : IPurchaseOrderService
             case FailureType.Unexpected:
                 _logger.LogError(result.Exception,
                     "Export PO Details As Excel Request: unhandled exception.");
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to export PO detail, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to export PO details, something went wrong."))
+                    .Throw();
+
+                break;
                 
             default:
                 _logger.LogError(result.Exception,
                     "Export PO Details As Excel Request: unhandled failure type {FailureType}.",
                     Enum.GetName(result.FailureType ?? FailureType.Exception));
-                throw result.Exception
-                      ?? new Exception(result.Message ?? "Failed to export PO detail, something went wrong.");
+                
+                if (result.Exception is not null)
+                {
+                    ExceptionDispatchInfo.Capture(result.Exception).Throw();
+                }
+
+                ExceptionDispatchInfo.Capture(new Exception(
+                        result.Message ?? "Failed to export PO details, something went wrong."))
+                    .Throw();
+
+                break;
         }
         
         return result;

@@ -195,7 +195,7 @@
                     pageSize,
                     cancellationToken: ct);
             
-            cancellationToken.ThrowIfCancellationRequested();
+            ct.ThrowIfCancellationRequested();
 
             if (!result.IsSuccess || result.Value?.Items is null)
             {
@@ -206,13 +206,13 @@
                 };
             }
 
-            GetManyItemsDto items = result.Value;
+            GetManyItemsDto resultValue = result.Value;
 
-            bool hasMore = items.PageNumber * items.PageSize < items.TotalCount;
+            bool hasMore = resultValue.PageNumber * resultValue.PageSize < resultValue.TotalCount;
 
             return new()
             {
-                Items = items.Items ?? [],
+                Items = resultValue.Items ?? [],
                 HasMore = hasMore
             };
         }
@@ -243,12 +243,10 @@
 
         try
         {
-            GetItemDto? item = (await InventoryService
-                .GetItemByIdAsync(
-                    _adjustment.ItemId ?? Guid.Empty,
-                    cancellationToken)).Value;
+            Result<GetItemDto> result = await InventoryService
+                .GetItemByIdAsync(_adjustment.ItemId ?? Guid.Empty, cancellationToken);
         
-            _currentStock = item?.Quantity;
+            _currentStock = result.Value?.Quantity;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -256,7 +254,7 @@
         }
         catch (Exception)
         {
-            // Ignore.
+            _currentStock = null;
         }
     }
     
