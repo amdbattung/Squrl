@@ -1,83 +1,86 @@
 ﻿@page "/settings"
-@rendermode InteractiveServer
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
 @attribute [StreamRendering]
+@implements IAsyncDisposable
 @inject ISettingsService SettingsService
+@inject UnsavedChanges UnsavedChanges
 
 <h1>Settings</h1>
 
-@if (_userSettings is null)
+@if (_userSettings is not null)
 {
-    <p>Loading settings...</p>
-}
-else
-{
-    <EditForm Model="_userSettings" OnValidSubmit="HandleSubmit" FormName="SettingsForm">
+    <EditForm Model="_userSettings" OnValidSubmit="HandleSubmitAsync" FormName="SettingsForm">
         <FluentValidator />
-
-        <div class="settings-form">
-
-            <div class="mb-3">
-                <label for="currencySymbol" class="form-label">
-                    Currency Symbol
-                </label>
-
-                <InputText id="currencySymbol"
-                           class="form-control"
-                           @bind-Value="_userSettings.CurrencySymbol" />
-
-                <ValidationMessage For="@(() => _userSettings.CurrencySymbol)" />
-            </div>
-
-            <div class="mb-3">
-                <label for="quantityPrecision" class="form-label">
-                    Item Quantity Precision
-                </label>
-
-                <InputNumber id="quantityPrecision"
-                            class="form-control"
-                            @bind-Value="_userSettings.ItemQuantityPrecision"
-                            min="0"
-                            max="6" />
-
-                <ValidationMessage For="@(() => _userSettings.ItemQuantityPrecision)" />
-            </div>
-
-            <div class="form-check mb-3">
-                <InputCheckbox id="openOnStartup"
-                              class="form-check-input"
-                              @bind-Value="_userSettings.OpenOnStartup" />
-
-                <label for="openOnStartup" class="form-check-label">
-                    Automatically open Squrl on start up
-                </label>
-            </div>
-
-            <button type="submit" class="btn btn-primary">
-                Save Settings
-            </button>
+        <div>
+            <label for="input_currency_symbol">Currency Symbol</label>
+            <InputTextOnInput @bind-Value="_userSettings.CurrencySymbol"
+                              @bind-Value:after="OnFormChangedAsync"
+                              id="input_currency_symbol" />
+            <ValidationMessage For="@(() => _userSettings.CurrencySymbol)" />
         </div>
+        <div>
+            <label for="input_item_quantity_precision">Item Quantity Precision</label>
+            <InputNumberOnInput @bind-Value="_userSettings.ItemQuantityPrecision"
+                                @bind-Value:after="OnFormChangedAsync"
+                                id="input_item_quantity_precision" />
+            <ValidationMessage For="@(() => _userSettings.ItemQuantityPrecision)" />
+        </div>
+        <div>
+            <InputCheckbox @bind-Value:after="OnFormChangedAsync"
+                           @bind-Value="_userSettings.OpenOnStartup"
+                           id="input_open_on_startup" />
+            <label for="input_open_on_startup">
+                Automatically open Squrl on start up
+            </label>
+        </div>
+        <button type="submit"
+                class="btn btn-primary"
+                disabled="@(_isSubmitting || !_hasUnsavedChanges)">
+            @(_isSubmitting ? "Saving..." : "Save Changes")
+        </button>
+        <ValidationSummary />
     </EditForm>
-
-    @if (!string.IsNullOrWhiteSpace(_successMessage))
+    
+    @if (!string.IsNullOrEmpty(_successMessage))
     {
-        <div class="alert alert-success mt-3">
+        <div class="alert alert-success">
             @_successMessage
         </div>
     }
-
-    @if (!string.IsNullOrWhiteSpace(_errorMessage))
-    {
-        <div class="alert alert-danger mt-3">
-            @_errorMessage
-        </div>
-    }
 }
+else
+{
+    <p>Loading...</p>
+}
+
+@if (_errorMessages.Count > 0)
+{
+    <div class="alert alert-danger mt-3" role="alert">
+        <ul class="mb-0">
+            @foreach (string error in _errorMessages)
+            {
+                <li>@error</li>
+            }
+        </ul>
+    </div>
+}
+
+<NavigationLock OnBeforeInternalNavigation="OnBeforeInternalNavigationAsync" />
 
 @code {
     private SettingsFormModel? _userSettings;
+    
+    private SettingsFormModel? _originalUserSettings;
+    
+    private readonly CancellationTokenSource _pageCts = new();
+    
+    private bool _hasUnsavedChanges;
+    
+    private bool _isSubmitting;
+    private bool _disposed;
 
     private string? _successMessage;
-    private string? _errorMessage;
+    private IReadOnlyList<string> _errorMessages = [];
 
     protected override void OnInitialized()
     {
@@ -89,30 +92,154 @@ else
             ItemQuantityPrecision = current.ItemQuantityPrecision,
             OpenOnStartup = current.OpenOnStartup
         };
-    }
-
-    private async Task HandleSubmit()
-    {
-        if (_userSettings is null)
-            return;
-
-        UserSettings updatedSettings = new UserSettings
+        
+        _originalUserSettings = new SettingsFormModel
         {
             CurrencySymbol = _userSettings.CurrencySymbol,
             ItemQuantityPrecision = _userSettings.ItemQuantityPrecision,
             OpenOnStartup = _userSettings.OpenOnStartup
         };
+    }
 
-        Result result = await SettingsService.UpdateAsync(updatedSettings);
-        
-        if (result.IsSuccess)
+    private async Task HandleSubmitAsync()
+    {
+        if (_isSubmitting || !_hasUnsavedChanges || _disposed)
         {
-            _successMessage = "Settings successfully updated";
+            return;
         }
-        else
+        
+        if (_userSettings is null)
         {
-            _errorMessage = "Settings could not be updated";
-            _successMessage = null;
+            return;
+        }
+        
+        _isSubmitting = true;
+        
+        _successMessage = null;
+        _errorMessages = [];
+        
+        CancellationToken cancellationToken = _pageCts.Token;
+
+        try
+        {
+            await UnsavedChanges.SetDirtyAsync(true);
+            
+            UserSettings updatedSettings = new UserSettings
+            {
+                CurrencySymbol = _userSettings.CurrencySymbol,
+                ItemQuantityPrecision = _userSettings.ItemQuantityPrecision,
+                OpenOnStartup = _userSettings.OpenOnStartup
+            };
+
+            Result result = await SettingsService
+                .UpdateAsync(updatedSettings, cancellationToken);
+            
+            cancellationToken.ThrowIfCancellationRequested();
+        
+            if (result.IsSuccess)
+            {
+                _hasUnsavedChanges = false;
+                
+                await UnsavedChanges.SetDirtyAsync(false);
+                
+                _originalUserSettings?.CurrencySymbol = _userSettings.CurrencySymbol;
+                _originalUserSettings?.ItemQuantityPrecision = _userSettings.ItemQuantityPrecision;
+                _originalUserSettings?.OpenOnStartup = _userSettings.OpenOnStartup;
+                
+                _successMessage = "Settings successfully updated.";
+            }
+            else
+            {
+                _errorMessages = result.Errors;
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Expected cancellation.
+        }
+        catch (Exception)
+        {
+            if (!_disposed)
+            {
+                _errorMessages =
+                [
+                    "An unexpected error occurred while updating settings."
+                ];
+            }
+        }
+        finally
+        {
+            if (!_disposed)
+            {
+                _isSubmitting = false;
+                
+                await UnsavedChanges.SetDirtyAsync(
+                    _hasUnsavedChanges
+                );
+            }
+        }
+    }
+    
+    private async Task OnFormChangedAsync()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+        
+        _hasUnsavedChanges =
+            Normalize.String(_userSettings?.CurrencySymbol) !=
+            Normalize.String(_originalUserSettings?.CurrencySymbol) ||
+            _userSettings?.CurrencySymbol !=
+            _originalUserSettings?.CurrencySymbol ||
+            _userSettings?.OpenOnStartup !=
+            _originalUserSettings?.OpenOnStartup;
+        
+        await UnsavedChanges.SetDirtyAsync(_hasUnsavedChanges || _isSubmitting);
+    }
+    
+    private async Task OnBeforeInternalNavigationAsync(LocationChangingContext context)
+    {
+        if (_disposed && !await UnsavedChanges.IsDirtyAsync())
+        {
+            return;
+        }
+
+        bool confirmed =
+            await UnsavedChanges.ConfirmNavigationAsync();
+
+        if (!confirmed)
+        {
+            context.PreventNavigation();
+            return;
+        }
+
+        await UnsavedChanges.SetDirtyAsync(false);
+    }
+    
+    public async ValueTask DisposeAsync()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+
+        _pageCts.Cancel();
+        _pageCts.Dispose();
+
+        try
+        {
+            await UnsavedChanges.SetDirtyAsync(false);
+        }
+        catch (JSDisconnectedException)
+        {
+            // The Blazor Server circuit has disconnected.
+        }
+        catch (InvalidOperationException)
+        {
+            // JavaScript interop is unavailable during static rendering.
         }
     }
     
