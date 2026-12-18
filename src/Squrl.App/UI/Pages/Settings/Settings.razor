@@ -9,20 +9,20 @@
 
 @if (_userSettings is not null)
 {
-    <EditForm Model="_userSettings" OnValidSubmit="HandleSubmitAsync" FormName="SettingsForm">
+    <EditForm Model="_userSettings" OnValidSubmit="HandleChangeSettings" FormName="SettingsForm">
         <FluentValidator />
         <div>
             <label for="input_currency_symbol">Currency Symbol</label>
-            <InputTextOnInput @bind-Value="_userSettings.CurrencySymbol"
-                              @bind-Value:after="OnFormChangedAsync"
-                              id="input_currency_symbol" />
+            <InputText @bind-Value="_userSettings.CurrencySymbol"
+                       @bind-Value:after="OnFormChangedAsync"
+                       id="input_currency_symbol" />
             <ValidationMessage For="@(() => _userSettings.CurrencySymbol)" />
         </div>
         <div>
             <label for="input_item_quantity_precision">Item Quantity Precision</label>
-            <InputNumberOnInput @bind-Value="_userSettings.ItemQuantityPrecision"
-                                @bind-Value:after="OnFormChangedAsync"
-                                id="input_item_quantity_precision" />
+            <InputNumber @bind-Value="_userSettings.ItemQuantityPrecision"
+                         @bind-Value:after="OnFormChangedAsync"
+                         id="input_item_quantity_precision" />
             <ValidationMessage For="@(() => _userSettings.ItemQuantityPrecision)" />
         </div>
         <div>
@@ -35,8 +35,8 @@
         </div>
         <button type="submit"
                 class="btn btn-primary"
-                disabled="@(_isSubmitting || !_hasUnsavedChanges)">
-            @(_isSubmitting ? "Saving..." : "Save Changes")
+                disabled="@_isSubmitting">
+            Save Changes
         </button>
         <ValidationSummary />
     </EditForm>
@@ -65,6 +65,20 @@ else
     </div>
 }
 
+<Modal
+    IsVisible="@_showSaveConfirmationModal"
+    Title="Delete Supplier"
+    Message="@("Are you sure you want to make these changes?")"
+    Action="ModalAction.ConfirmCancel"
+    ConfirmText="Confirm"
+    CancelText="Close"
+    ConfirmButtonClass="btn-primary"
+    IsBusy="@_isSubmitting"
+    BusyText="Saving..."
+    OnConfirm="ChangeSettingsAsync"
+    OnCancel="CancelChangeSettings"
+    OnClose="CancelChangeSettings" />
+
 <NavigationLock OnBeforeInternalNavigation="OnBeforeInternalNavigationAsync" />
 
 @code {
@@ -73,8 +87,11 @@ else
     private SettingsFormModel? _originalUserSettings;
     
     private readonly CancellationTokenSource _pageCts = new();
+    private CancellationTokenSource? _changeSettingsCts;
     
     private bool _hasUnsavedChanges;
+    
+    private bool _showSaveConfirmationModal;
     
     private bool _isSubmitting;
     private bool _disposed;
@@ -101,24 +118,32 @@ else
         };
     }
 
-    private async Task HandleSubmitAsync()
+    private void HandleChangeSettings()
     {
-        if (_isSubmitting || !_hasUnsavedChanges || _disposed)
+        if (_isSubmitting || _disposed)
         {
             return;
         }
         
-        if (_userSettings is null)
+        _showSaveConfirmationModal = true;
+    }
+
+    private async Task ChangeSettingsAsync()
+    {
+        if (_isSubmitting || _disposed || _userSettings is null)
         {
+            _showSaveConfirmationModal = false;
             return;
         }
-        
+
         _isSubmitting = true;
         
-        _successMessage = null;
         _errorMessages = [];
         
-        CancellationToken cancellationToken = _pageCts.Token;
+        _changeSettingsCts = CancellationTokenSource
+            .CreateLinkedTokenSource(_pageCts.Token);
+        
+        CancellationToken cancellationToken = _changeSettingsCts.Token;
 
         try
         {
@@ -135,6 +160,8 @@ else
                 .UpdateAsync(updatedSettings, cancellationToken);
             
             cancellationToken.ThrowIfCancellationRequested();
+            
+            _showSaveConfirmationModal = false;
         
             if (result.IsSuccess)
             {
@@ -161,23 +188,30 @@ else
         {
             if (!_disposed)
             {
+                _showSaveConfirmationModal = false;
                 _errorMessages =
                 [
-                    "An unexpected error occurred while updating settings."
+                    "An unexpected error occurred while saving changes."
                 ];
             }
         }
         finally
         {
-            if (!_disposed)
-            {
-                _isSubmitting = false;
-                
-                await UnsavedChanges.SetDirtyAsync(
-                    _hasUnsavedChanges
-                );
-            }
+            _isSubmitting = false;
+            
+            _changeSettingsCts.Dispose();
+            _changeSettingsCts = null;
         }
+    }
+    
+    private void CancelChangeSettings()
+    {
+        if (_isSubmitting || _disposed)
+        {
+            return;
+        }
+
+        _showSaveConfirmationModal = false;
     }
     
     private async Task OnFormChangedAsync()

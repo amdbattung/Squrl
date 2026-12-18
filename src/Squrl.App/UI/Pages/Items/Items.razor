@@ -291,15 +291,14 @@
                     cancellationToken);
             
             cancellationToken.ThrowIfCancellationRequested();
+            
+            _showDeleteConfirmationModal = false;
 
             if (!result.IsSuccess)
             {
-                _showDeleteConfirmationModal = false;
                 _errorMessages = result.Errors;
                 return;
             }
-
-            _showDeleteConfirmationModal = false;
 
             if (_grid is not null)
             {
