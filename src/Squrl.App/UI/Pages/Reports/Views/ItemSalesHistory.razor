@@ -1,17 +1,23 @@
-﻿@inject IReportService ReportService
+﻿@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@attribute [StreamRendering]
+@implements IDisposable
+@inject IReportService ReportService
 @inject IInventoryService InventoryService
 @inject IJSRuntime Js
 
 <h2>Item Sales History</h2>
 
-<div>
-    <label>Template</label>
-    <InputFile @key="_inputFileKey"
-               OnChange="HandleTemplateUpload"
-               accept=".docx"
-               class="form-control" />
-    
+<EditForm Model="_formModel" FormName="ReportForm">
+    <FluentValidator Validator="_validator" />
     <div>
+        <label for="input_template">Template</label>
+        <InputFile
+            @key="_inputTemplateFileKey"
+            id="input_template"
+            OnChange="@OnTemplateUploadAsync"
+            accept=".docx"
+            class="form-control" />
+        
         @if (_processedTemplate != null)
         {
             <button class="btn btn-sm btn-outline-danger ms-3"
@@ -25,91 +31,140 @@
                 No template selected. A default Word document will be generated.
             </small>
         }
+        
+        @if (!string.IsNullOrWhiteSpace(_templateError))
+        {
+            <div class="alert alert-danger"> @_templateError </div>
+        }
     </div>
-    @if (!string.IsNullOrWhiteSpace(_templateError))
-    {
-        <div class="alert alert-danger"> @_templateError </div>
-    }
-</div>
+    <div>
+        <label for="input_item">Item</label>
+        <InputSearchableSelect
+            Id="input_item"
+            TItem="GetItemDto"
+            TValue="Guid?"
+            @bind-Value="_formModel.ItemId"
+            Placeholder="Select an item"
+            AllowNull="false"
+            PageSize="10"
+            LoadItems="LoadItemsAsync"
+            GetValue="@(item => item.Id)"
+            GetText="@(item => item.Name ?? string.Empty)" />
+    </div>
+    <button type="button"
+            class="btn btn-primary"
+            disabled="@(_isGeneratingWord || _isGeneratingPdf)"
+            @onclick="HandleGenerateReportAsWordAsync">
+        @(_isGeneratingWord ? "Downloading..." : "Download Word")
+    </button>
+    <button type="button"
+            class="btn btn-primary"
+            disabled="@(_isGeneratingPdf || _isGeneratingWord)"
+            @onclick="HandleGenerateReportAsPdfAsync">
+        @(_isGeneratingPdf ? "Downloading..." : "Download PDF")
+    </button>
+    <ValidationSummary />
+</EditForm>
 
-<div>
-    <label>Item</label>
-    <InputSearchableSelect
-        TItem="GetItemDto"
-        TValue="Guid?"
-        @bind-Value="_itemId"
-        Placeholder="Select a item"
-        AllowNull="false"
-        PageSize="10"
-        LoadItems="LoadItems"
-        GetValue="@(item => item.Id)"
-        GetText="@(item => item.Name ?? string.Empty)" />
-</div>
-
-<button class="btn btn-primary"
-        disabled="@(_isGeneratingWord || _isGeneratingPdf)"
-        @onclick="HandleGenerateReportAsWord">
-    @(_isGeneratingWord ? "Downloading..." : "Download Word")
-</button>
-
-<button class="btn btn-primary"
-        disabled="@(_isGeneratingPdf || _isGeneratingWord)"
-        @onclick="HandleGenerateReportAsPdf">
-    @(_isGeneratingPdf ? "Downloading..." : "Download PDF")
-</button>
+@if (_errorMessages.Count > 0)
+{
+    <div class="alert alert-danger mt-3" role="alert">
+        <ul class="mb-0">
+            @foreach (string error in _errorMessages)
+            {
+                <li>@error</li>
+            }
+        </ul>
+    </div>
+}
 
 @code {
-    private Guid? _itemId;
+    private readonly ReportFormModel _formModel = new();
+    
+    private readonly ReportFormValidator _validator = new();
+    
+    private readonly CancellationTokenSource _pageCts = new();
 
     private byte[]? _processedTemplate;
-    private string? _templateError;
     
     private bool _isGeneratingWord;
     private bool _isGeneratingPdf;
+    private bool _disposed;
     
     private IReadOnlyList<string> _errorMessages = [];
+    private string? _templateError;
     
-    private Guid _inputFileKey = Guid.NewGuid();
+    private Guid _inputTemplateFileKey = Guid.NewGuid();
     
     private async Task<InputSearchableSelect<GetItemDto, Guid?>.PagedResult<GetItemDto>>
-        LoadItems(
+        LoadItemsAsync(
             string? search,
             int pageNumber,
             int pageSize,
             CancellationToken cancellationToken)
     {
-        Result<GetManyItemsDto> result =
-            await InventoryService.GetManyItemsAsync(
-                search,
-                pageNumber,
-                pageSize,
-                cancellationToken: cancellationToken);
+        using CancellationTokenSource linkedCts = CancellationTokenSource
+            .CreateLinkedTokenSource(cancellationToken, _pageCts.Token);
+        
+        CancellationToken ct = linkedCts.Token;
 
-        if (!result.IsSuccess || result.Value?.Items is null)
+        try
         {
+            Result<GetManyItemsDto> result =
+                await InventoryService.GetManyItemsAsync(
+                    search,
+                    pageNumber,
+                    pageSize,
+                    cancellationToken: ct);
+            
+            ct.ThrowIfCancellationRequested();
+
+            if (!result.IsSuccess || result.Value?.Items is null)
+            {
+                return new()
+                {
+                    Items = [],
+                    HasMore = false
+                };
+            }
+
+            GetManyItemsDto resultValue = result.Value;
+
+            bool hasMore = resultValue.PageNumber * resultValue.PageSize < resultValue.TotalCount;
+
             return new()
             {
-                Items = [],
-                HasMore = false
+                Items = resultValue.Items ?? [],
+                HasMore = hasMore
             };
         }
-
-        GetManyItemsDto payload = result.Value;
-
-        bool hasMore = payload.PageNumber * payload.PageSize < payload.TotalCount;
-
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Expected cancellation.
+        }
+        catch (Exception)
+        {
+            // Ignore.
+        }
+        
         return new()
         {
-            Items = payload.Items ?? [],
-            HasMore = hasMore
+            Items = [],
+            HasMore = false
         };
     }
     
-    private async Task HandleTemplateUpload(InputFileChangeEventArgs e)
+    private async Task OnTemplateUploadAsync(InputFileChangeEventArgs e)
     {
-        _processedTemplate = null;
+        if (_disposed)
+        {
+            return;
+        }
         
+        _processedTemplate = null;
         _templateError = null;
+        
+        CancellationToken cancellationToken = _pageCts.Token;
 
         try
         {
@@ -125,7 +180,7 @@
 
             using MemoryStream memory = new MemoryStream();
 
-            await stream.CopyToAsync(memory);
+            await stream.CopyToAsync(memory, cancellationToken);
 
             _processedTemplate = memory.ToArray();
 
@@ -138,9 +193,12 @@
         }
         catch (Exception ex)
         {
-            _processedTemplate = null;
+            if (!_disposed)
+            {
+                _processedTemplate = null;
 
-            _templateError = $"Upload failed: {ex.Message}";
+                _templateError = $"Upload failed: {ex.Message}";
+            }
         }
     }
     
@@ -150,18 +208,26 @@
         
         _templateError = null;
         
-        _inputFileKey = Guid.NewGuid();
+        _inputTemplateFileKey = Guid.NewGuid();
     }
     
-    private async Task HandleGenerateReportAsWord()
+    private async Task HandleGenerateReportAsWordAsync()
     {
-        if (_isGeneratingWord || _isGeneratingPdf)
+        if (_isGeneratingWord || _isGeneratingPdf || _disposed)
+        {
+            return;
+        }
+        
+        if (_formModel.ItemId == null || _formModel.ItemId == Guid.Empty)
         {
             return;
         }
 
         _isGeneratingWord = true;
+        
         _errorMessages = [];
+        
+        CancellationToken cancellationToken = _pageCts.Token;
 
         try
         {
@@ -172,9 +238,12 @@
             await using MemoryStream stream = new();
 
             Result result = await ReportService.GenerateItemSalesHistoryAsWordAsync(
-                _itemId ?? Guid.Empty,
+                _formModel.ItemId ?? Guid.Empty,
                 stream,
-                templateStream);
+                templateStream,
+                cancellationToken);
+            
+            cancellationToken.ThrowIfCancellationRequested();
 
             if (!result.IsSuccess)
             {
@@ -186,38 +255,60 @@
 
             using DotNetStreamReference streamReference = new(stream);
 
-            string localDate = await Js.InvokeAsync<string>("getLocalDate");
+            string localDate = await Js
+                .InvokeAsync<string>("getLocalDate", cancellationToken);
 
             string fileName = $"itemsaleshistoryreport-{localDate}" +
                               $"-squrlexport+{Guid.NewGuid().ToString("N")[..8]}.docx";
+            
+            cancellationToken.ThrowIfCancellationRequested();
 
             await Js.InvokeVoidAsync(
                 "downloadFileFromStream",
+                cancellationToken,
                 fileName,
                 streamReference);
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Expected cancellation.
+        }
         catch (Exception)
         {
-            _errorMessages =
-            [
-                "An unexpected error occurred while generating report."
-            ];
+            if (!_disposed)
+            {
+                _errorMessages =
+                [
+                    "An unexpected error occurred while generating report."
+                ];
+            }
         }
         finally
         {
-            _isGeneratingWord = false;
+            if (!_disposed)
+            {
+                _isGeneratingWord = false;
+            }
         }
     }
     
-    private async Task HandleGenerateReportAsPdf()
+    private async Task HandleGenerateReportAsPdfAsync()
     {
-        if (_isGeneratingPdf || _isGeneratingWord)
+        if (_isGeneratingWord || _isGeneratingPdf || _disposed)
+        {
+            return;
+        }
+        
+        if (_formModel.ItemId == null || _formModel.ItemId == Guid.Empty)
         {
             return;
         }
 
         _isGeneratingPdf = true;
+        
         _errorMessages = [];
+        
+        CancellationToken cancellationToken = _pageCts.Token;
 
         try
         {
@@ -228,9 +319,12 @@
             await using MemoryStream stream = new();
 
             Result result = await ReportService.GenerateItemSalesHistoryAsPdfAsync(
-                _itemId ?? Guid.Empty,
+                _formModel.ItemId ?? Guid.Empty,
                 stream,
-                templateStream);
+                templateStream,
+                cancellationToken);
+            
+            cancellationToken.ThrowIfCancellationRequested();
 
             if (!result.IsSuccess)
             {
@@ -242,26 +336,69 @@
 
             using DotNetStreamReference streamReference = new(stream);
 
-            string localDate = await Js.InvokeAsync<string>("getLocalDate");
+            string localDate = await Js
+                .InvokeAsync<string>("getLocalDate", cancellationToken);
 
             string fileName = $"itemsaleshistoryreport-{localDate}" +
                               $"-squrlexport+{Guid.NewGuid().ToString("N")[..8]}.pdf";
+            
+            cancellationToken.ThrowIfCancellationRequested();
 
             await Js.InvokeVoidAsync(
                 "downloadFileFromStream",
+                cancellationToken,
                 fileName,
                 streamReference);
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Expected cancellation.
+        }
         catch (Exception)
         {
-            _errorMessages =
-            [
-                "An unexpected error occurred while generating report."
-            ];
+            if (!_disposed)
+            {
+                _errorMessages =
+                [
+                    "An unexpected error occurred while generating report."
+                ];
+            }
         }
         finally
         {
-            _isGeneratingPdf = false;
+            if (!_disposed)
+            {
+                _isGeneratingPdf = false;
+            }
+        }
+    }
+    
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }        
+        
+        _disposed = true;
+        
+        _pageCts.Cancel();
+        _pageCts.Dispose();
+    }
+    
+    private sealed class ReportFormModel
+    {
+        public Guid? ItemId { get; set; }
+    }
+
+    private sealed class ReportFormValidator
+        : AbstractValidator<ReportFormModel>
+    {
+        public ReportFormValidator()
+        {
+            RuleFor(x => x.ItemId)
+                .NotEmpty()
+                .WithMessage("Item is required.");
         }
     }
 }
